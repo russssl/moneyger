@@ -48,7 +48,7 @@ export function TransactionList() {
     (data) => `/api/transactions/${data.id}`,
     "DELETE",
     {
-      invalidates: [["transactions"], ["wallets"]],
+      invalidates: [["transactions"], ["wallets"], ["wallets", "full"], ["stats", "net-worth"], ["stats"]],
     }
   )
   
@@ -183,7 +183,7 @@ export function TransactionList() {
                             <div className="flex items-center gap-2">
                               {transaction.category.iconName && (
                                 <Icon
-                                  name={transaction.category.iconName as IconName}
+                                  name={transaction.category.iconName}
                                   className="w-4 h-4 flex-shrink-0"
                                 />
                               )}

@@ -8,6 +8,7 @@ import { categories } from "@/server/db/category";
 import { and, eq, sql, gte, lte } from "drizzle-orm";
 import db from "@/server/db";
 import { getNetWorthForMonth } from "../services/spendingsService";
+import { calculateWalletTrends } from "../services/wallets";
 
 
 const statsRouter = new Hono<AuthVariables>();
@@ -66,5 +67,17 @@ statsRouter.get("/spendings", authenticated, zValidator(
   return c.json(spendingData);
 });
 
+statsRouter.get(
+  "/trends",
+  authenticated,
+  zValidator("query", z.object({ days: z.coerce.number().min(1).max(365).default(30) })),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { days } = c.req.valid("query");
+    const currency = user.currency ?? "USD";
+    const trends = await calculateWalletTrends(user.id, currency, days);
+    return c.json(trends);
+  },
+);
 
 export default statsRouter;

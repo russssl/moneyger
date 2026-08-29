@@ -10,6 +10,7 @@ import transactionsRouter from "@/server/api/routers/transactionsRouter"
 import categoriesRouter from "@/server/api/routers/categoriesRouter"
 import statsRouter from "@/server/api/routers/statsRouter"
 import savingsRouter from "@/server/api/routers/savingsRouter"
+import digestRouter from "@/server/api/routers/digestRouter"
 import { HTTPException } from "hono/http-exception"
 import { rateLimit, createRateLimiter, RATE_LIMITS } from "@/server/api/middleware/rateLimit"
 import { isUnderAttack } from "@/server/api/middleware/attackDetection"
@@ -168,6 +169,7 @@ app.use("/api/wallets/*", createRateLimiter("authenticated"))
 app.use("/api/transactions/*", createRateLimiter("authenticated"))
 app.use("/api/savings/*", createRateLimiter("authenticated"))
 app.use("/api/categories/*", createRateLimiter("authenticated"))
+app.use("/api/digests/*", createRateLimiter("authenticated"))
 
 // Mount API routes
 app.route("/api/stats", statsRouter)
@@ -176,6 +178,7 @@ app.route("/api/wallets", walletsRouter)
 app.route("/api/transactions", transactionsRouter)
 app.route("/api/savings", savingsRouter)
 app.route("/api/categories", categoriesRouter)
+app.route("/api/digests", digestRouter)
 
 // Serve static assets in production
 const distDir = join(process.cwd(), "dist")

@@ -9,6 +9,7 @@ import db from "@/server/db";
 import { calculateTotalBalance, getCurrentExchangeRate } from "../services/wallets";
 import { transactions } from "@/server/db/transaction";
 import { HTTPException } from "hono/http-exception";
+import { incrementDigest } from "../services/digest";
 
 const walletsRouter = new Hono<AuthVariables>();
 
@@ -148,6 +149,7 @@ walletsRouter.post("/", authenticated, zValidator(
         description: "Initial balance",
       } as typeof transactions.$inferInsert;
       await tx.insert(transactions).values(transactionValues).execute();
+      await incrementDigest(tx, { walletId: wallet.id, userId: user.id, amount: String(balance), type: "adjustment", transaction_date: new Date() }, 1);
     }
     return wallet;
   });

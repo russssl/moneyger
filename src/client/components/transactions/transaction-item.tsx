@@ -52,7 +52,7 @@ export function TransactionItem({ transaction, onDelete, isDeleting }: Transacti
             {transaction.category && (
               <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 {transaction.category.iconName && (
-                  <Icon name={transaction.category.iconName as IconName} className="w-3 h-3" />
+                  <Icon name={transaction.category.iconName} className="w-3 h-3" />
                 )}
                 <span className="truncate">{transaction.category.name}</span>
               </span>

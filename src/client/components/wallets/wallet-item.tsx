@@ -81,7 +81,7 @@ export default function WalletItem({
               "bg-muted",
               iconSize
             )}>
-              <Icon name={wallet.iconName as IconName} className={cn(
+              <Icon name={wallet.iconName} className={cn(
                 isGrid ? "h-6 w-6" : "h-4 w-4 sm:h-5 sm:w-5"
               )} />
             </div>

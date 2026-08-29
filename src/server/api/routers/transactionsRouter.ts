@@ -11,6 +11,7 @@ import { categories } from "@/server/db/category";
 import { getCurrentExchangeRate } from "../services/wallets";
 import { type NewTransfer, transfers } from "@/server/db/transfer";
 import { HTTPException } from "hono/http-exception";
+import { incrementDigest, incrementDigestForTransfer } from "../services/digest";
 
 const transactionsRouter = new Hono<AuthVariables>();
 
@@ -184,6 +185,7 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
         eq(wallets.id, walletId),
         eq(wallets.userId, user.id),
       )).execute();
+      await incrementDigest(tx, { walletId, userId: user.id, amount, type, transaction_date }, 1);
       return transaction;
     }
     
@@ -245,6 +247,7 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
       )).execute(),
       tx.insert(transfers).values(transfer).execute(),
     ]);
+    await incrementDigestForTransfer(tx, walletId, toWalletId, user.id, transaction_date, 1);
 
     return transaction;
   });
@@ -329,6 +332,9 @@ async (c) => {
         eq(wallets.id, transaction.walletId),
         eq(wallets.userId, user.id),
       )).execute();
+      // digest: revert old, apply new (handles date/amount changes)
+      await incrementDigest(tx, { walletId: transaction.walletId, userId: user.id, amount: transaction.amount, type: transaction.type, transaction_date: transaction.transaction_date }, -1);
+      await incrementDigest(tx, { walletId: updatedTransaction.walletId, userId: user.id, amount: updatedTransaction.amount, type: updatedTransaction.type, transaction_date: updatedTransaction.transaction_date }, 1);
     } else if (updatedTransaction.type === "transfer") {
 
       const transfer = await tx.query.transfers.findFirst({
@@ -384,6 +390,9 @@ async (c) => {
           exchangeRate: newExchangeRate,
         }).where(and(eq(transfers.transactionId, transaction.id), eq(transfers.userId, user.id))).execute(),
       ]);
+      // digest: revert old transfer (old date/amount) and apply new
+      await incrementDigestForTransfer(tx, transfer.fromWalletId, transfer.toWalletId, user.id, new Date(transaction.transaction_date ?? new Date()), -1);
+      await incrementDigestForTransfer(tx, transfer.fromWalletId, transfer.toWalletId, user.id, new Date(updatedTransaction.transaction_date ?? new Date()), 1);
 
     } else {
       throw new HTTPException(400, { message: "Invalid transaction type." });
@@ -437,6 +446,8 @@ transactionsRouter.delete("/:id", authenticated, zValidator("param", z.object({
         eq(wallets.userId, user.id),
       )).execute();
 
+      await incrementDigest(tx, { walletId: transaction.walletId, userId: user.id, amount: transaction.amount, type: transaction.type, transaction_date: transaction.transaction_date }, -1);
+
       // delete transaction
       await tx.delete(transactions).where(eq(transactions.id, transaction.id)).execute();
 
@@ -468,6 +479,8 @@ transactionsRouter.delete("/:id", authenticated, zValidator("param", z.object({
 
     const sourceBalance = Number(wallet.balance) + Number(transfer.amountSent);
     const destinationBalance = Number(destinationWallet.balance) - Number(transfer.amountReceived);
+
+    await incrementDigestForTransfer(tx, transfer.fromWalletId, transfer.toWalletId, user.id, new Date(transaction.transaction_date ?? new Date()), -1);
 
     await Promise.all([
       tx.update(wallets).set({

@@ -194,7 +194,7 @@ export default function CategorySelect({
               <SelectItem key={category.id} value={category.id}>
                 <div className="flex items-center gap-2">
                   {category.iconName && (
-                    <Icon name={category.iconName as IconName} className="w-4 h-4" />
+                    <Icon name={category.iconName} className="w-4 h-4" />
                   )}
                   <span>{category.name}</span>
                 </div>

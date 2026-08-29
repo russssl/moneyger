@@ -1,474 +1,248 @@
 import * as React from "react";
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/client/components/ui/popover";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
 import { cn } from "@/client/lib/utils";
-import { type LucideProps, type LucideIcon } from "lucide-react";
-import { DynamicIcon, dynamicIconImports, type IconName } from "lucide-react/dynamic";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/client/components/ui/tooltip";
-import { type iconsData } from "./icons-data";
-import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
-import { Skeleton } from "@/client/components/ui/skeleton";
-import Fuse from "fuse.js";
-import { useDebounceValue } from "usehooks-ts";
+import { type LucideProps } from "lucide-react";
+import * as LucideIcons from "lucide-react";
+import { iconsData } from "./icons-data";
+import { useVirtualizer } from "@tanstack/react-virtual";
 
-export type IconData = typeof iconsData[number];
+export type IconName = (typeof iconsData)[number]["name"];
+export type IconData = (typeof iconsData)[number];
 
 interface IconPickerProps extends Omit<React.ComponentPropsWithoutRef<typeof PopoverTrigger>, "onSelect" | "onOpenChange"> {
-  value?: IconName
-  defaultValue?: IconName
-  onValueChange?: (value: IconName) => void
-  open?: boolean
-  defaultOpen?: boolean
-  onOpenChange?: (open: boolean) => void
-  searchable?: boolean
-  searchPlaceholder?: string
-  triggerPlaceholder?: string
-  iconsList?: IconData[]
-  categorized?: boolean
-  modal?: boolean
+  value?: IconName;
+  defaultValue?: IconName;
+  onValueChange?: (value: IconName) => void;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  triggerPlaceholder?: string;
+  iconsList?: IconData[];
+  categorized?: boolean;
+  modal?: boolean;
 }
 
-const IconRenderer = React.memo(({ name }: { name: IconName }) => {
-  return <Icon name={name} />;
+function toPascalCase(name: string): string {
+  return name
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("");
+}
+
+const IconRenderer = React.memo(({ name, ...props }: { name: IconName } & LucideProps) => {
+  return <Icon name={name} {...props} />;
 });
 IconRenderer.displayName = "IconRenderer";
 
-const IconsColumnSkeleton = () => {
-  return (
-    <div className="flex flex-col gap-2 w-full">
-      <Skeleton className="h-4 w-1/2 rounded-md" />
-      <div className="grid grid-cols-5 gap-2 w-full">
-        {
-          Array.from({ length: 40 }).map((_, i) => (
-            <Skeleton key={i} className="h-10 w-10 rounded-md" />
-          ))
-        }
-      </div>
-    </div>
-  )
-}
+const ALL_ICONS: IconData[] = iconsData.filter((icon) => {
+  const pascal = toPascalCase(icon.name);
+  return pascal in LucideIcons;
+});
 
-const useIconsData = () => {
-  const [icons, setIcons] = useState<IconData[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+const COLS = 5;
+const ROW_HEIGHT = 44; // button 40 + gap 4
+const GAP = 8;
 
-  useEffect(() => {
-    let isMounted = true;
-    
-    const loadIcons = async () => {
-      setIsLoading(true);
+const IconPicker = React.forwardRef<React.ElementRef<typeof PopoverTrigger>, IconPickerProps>(
+  (
+    {
+      value,
+      defaultValue,
+      onValueChange,
+      open,
+      defaultOpen,
+      onOpenChange,
+      children,
+      searchable = true,
+      searchPlaceholder = "Search icons...",
+      triggerPlaceholder = "Select an icon",
+      iconsList,
+      categorized: _categorized,
+      modal = false,
+      ...props
+    },
+    ref,
+  ) => {
+    const [selectedIcon, setSelectedIcon] = useState<IconName | undefined>(defaultValue);
+    const [isOpen, setIsOpen] = useState(defaultOpen || false);
+    const [search, setSearch] = useState("");
 
-      const { iconsData } = await import("./icons-data");
-      if (isMounted) {
-        setIcons(iconsData.filter((icon: IconData) => {
-          return icon.name in dynamicIconImports;
-        }));
-        setIsLoading(false);
-      }
-    };
+    const iconsToUse = useMemo(() => iconsList || ALL_ICONS, [iconsList]);
 
-    void loadIcons();
-    
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  return { icons, isLoading };
-};
-
-const IconPicker = React.forwardRef<
-  React.ComponentRef<typeof PopoverTrigger>,
-  IconPickerProps
->(({
-  value,
-  defaultValue,
-  onValueChange,
-  open,
-  defaultOpen,
-  onOpenChange,
-  children,
-  searchable = true,
-  searchPlaceholder = "Search for an icon...",
-  triggerPlaceholder = "Select an icon",
-  iconsList,
-  categorized = true,
-  modal = false,
-  ...props
-}, ref) => {
-  const [selectedIcon, setSelectedIcon] = useState<IconName | undefined>(defaultValue)
-  const [isOpen, setIsOpen] = useState(defaultOpen || false)
-  const [search, setSearch] = useDebounceValue("", 100);
-  const [isPopoverVisible, setIsPopoverVisible] = useState(false);
-  const { icons } = useIconsData();
-  const [isLoading, setIsLoading] = useState(true);
-  
-  const iconsToUse = useMemo(() => iconsList || icons, [iconsList, icons]);
-  
-  const fuseInstance = useMemo(() => {
-    return new Fuse(iconsToUse, {
-      keys: ["name", "tags", "categories"],
-      threshold: 0.3,
-      ignoreLocation: true,
-      includeScore: true,
-    });
-  }, [iconsToUse]);
-
-  const filteredIcons = useMemo(() => {
-    if (search.trim() === "") {
-      return iconsToUse;
-    }
-    
-    const results = fuseInstance.search(search.toLowerCase().trim());
-    return results.map(result => result.item);
-  }, [search, iconsToUse, fuseInstance]);
-
-  const categorizedIcons = useMemo(() => {
-    if (!categorized || search.trim() !== "") {
-      return [{ name: "All Icons", icons: filteredIcons }];
-    }
-
-    const categories = new Map<string, IconData[]>();
-    
-    filteredIcons.forEach(icon => {
-      if (icon.categories && icon.categories.length > 0) {
-        icon.categories.forEach(category => {
-          if (!categories.has(category)) {
-            categories.set(category, []);
-          }
-          categories.get(category)!.push(icon);
-        });
-      } else {
-        const category = "Other";
-        if (!categories.has(category)) {
-          categories.set(category, []);
-        }
-        categories.get(category)!.push(icon);
-      }
-    });
-    
-    return Array.from(categories.entries())
-      .map(([name, icons]) => ({ name, icons }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [filteredIcons, categorized, search]);
-
-  const virtualItems = useMemo(() => {
-    const items: Array<{
-      type: "category" | "row";
-      categoryIndex: number;
-      rowIndex?: number;
-      icons?: IconData[];
-    }> = [];
-
-    categorizedIcons.forEach((category, categoryIndex) => {
-      items.push({ type: "category", categoryIndex });
-      
-      const rows = [];
-      for (let i = 0; i < category.icons.length; i += 5) {
-        rows.push(category.icons.slice(i, i + 5));
-      }
-      
-      
-      rows.forEach((rowIcons, rowIndex) => {
-        items.push({ 
-          type: "row", 
-          categoryIndex, 
-          rowIndex, 
-          icons: rowIcons 
-        });
+    const filteredIcons = useMemo(() => {
+      const q = search.trim().toLowerCase();
+      if (!q) return iconsToUse;
+      return iconsToUse.filter((icon) => {
+        if (icon.name.toLowerCase().includes(q)) return true;
+        if (icon.tags.some((tag) => tag.toLowerCase().includes(q))) return true;
+        if (icon.categories.some((cat) => cat.toLowerCase().includes(q))) return true;
+        return false;
       });
+    }, [search, iconsToUse]);
+
+    // Chunk into rows for virtualization (5 icons per row)
+    const rows = useMemo(() => {
+      const r: IconData[][] = [];
+      for (let i = 0; i < filteredIcons.length; i += COLS) r.push(filteredIcons.slice(i, i + COLS));
+      return r;
+    }, [filteredIcons]);
+
+    const parentRef = useRef<HTMLDivElement>(null);
+
+    const virtualizer = useVirtualizer({
+      count: rows.length,
+      getScrollElement: () => parentRef.current,
+      estimateSize: () => ROW_HEIGHT,
+      gap: GAP,
+      overscan: 5,
     });
-    
-    return items;
-  }, [categorizedIcons]);
 
-  const categoryIndices = useMemo(() => {
-    const indices: Record<string, number> = {};
-    
-    virtualItems.forEach((item, index) => {
-      if (item.type === "category") {
-        indices[categorizedIcons[item.categoryIndex]?.name ?? ""] = index;
-      }
-    });
-    
-    return indices;
-  }, [virtualItems, categorizedIcons]);
+    // Reset scroll when search changes – lazy load from top
+    useEffect(() => {
+      if (parentRef.current) parentRef.current.scrollTop = 0;
+      virtualizer.scrollToOffset(0);
+      virtualizer.measure();
+    }, [search, virtualizer]);
 
-  const parentRef = React.useRef<HTMLDivElement>(null);
+    // Measure on open for correct height
+    const handleOpenChange = useCallback(
+      (newOpen: boolean) => {
+        if (open === undefined) setIsOpen(newOpen);
+        onOpenChange?.(newOpen);
+        if (!newOpen) setSearch("");
+        else requestAnimationFrame(() => virtualizer.measure());
+      },
+      [open, onOpenChange, virtualizer],
+    );
 
-  const virtualizer = useVirtualizer({
-    count: virtualItems.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: (index) => virtualItems[index]?.type === "category" ? 25 : 40,
-    paddingEnd: 2,
-    gap: 10,
-    overscan: 5,
-  });
+    const handleValueChange = useCallback(
+      (icon: IconName) => {
+        if (value === undefined) setSelectedIcon(icon);
+        onValueChange?.(icon);
+      },
+      [value, onValueChange],
+    );
 
-  const handleValueChange = useCallback((icon: IconName) => {
-    if (value === undefined) {
-      setSelectedIcon(icon)
-    }
-    onValueChange?.(icon)
-  }, [value, onValueChange, setSelectedIcon]);
+    const handleIconClick = useCallback(
+      (iconName: IconName, e?: React.MouseEvent) => {
+        e?.stopPropagation();
+        e?.preventDefault();
+        handleValueChange(iconName);
+        if (open === undefined) setIsOpen(false);
+        onOpenChange?.(false);
+        setSearch("");
+      },
+      [handleValueChange, open, onOpenChange],
+    );
 
-  const handleOpenChange = useCallback((newOpen: boolean) => {
-    setSearch("");
-    if (open === undefined) {
-      setIsOpen(newOpen)
-    }
-    onOpenChange?.(newOpen)
-    
-    setIsPopoverVisible(newOpen);
-    
-    if (newOpen) {
-      setTimeout(() => {
-        virtualizer.measure();
-        setIsLoading(false);
-      }, 1);
-    }
-  }, [open, onOpenChange, virtualizer, setSearch]);
-
-  const handleIconClick = useCallback((iconName: IconName, e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    e?.preventDefault();
-    handleValueChange(iconName);
-    setIsOpen(false);
-    setSearch("");
-  }, [handleValueChange, setIsOpen, setSearch]);
-
-  const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearch(e.target.value);
-    
-    if (parentRef.current) {
-      parentRef.current.scrollTop = 0;
-    }
-    
-    virtualizer.scrollToOffset(0);
-  }, [virtualizer, setSearch]);
-
-  const scrollToCategory = useCallback((categoryName: string) => {
-    const categoryIndex = categoryIndices[categoryName];
-    
-    if (categoryIndex !== undefined && virtualizer) {
-      virtualizer.scrollToIndex(categoryIndex, { 
-        align: "start",
-        behavior: "smooth"
-      });
-    }
-  }, [categoryIndices, virtualizer]);
-
-  const categoryButtons = useMemo(() => {
-    if (!categorized || search.trim() !== "") return null;
-    
-    return categorizedIcons.map(category => (
-      <Button 
-        key={category.name}
-        variant={"outline"}
-        size="sm"
-        className="text-xs"
-        onClick={(e) => {
-          e.stopPropagation();
-          scrollToCategory(category.name);
-        }}
-      >
-        {category.name.charAt(0).toUpperCase() + category.name.slice(1)}
-      </Button>
-    ));
-  }, [categorizedIcons, scrollToCategory, categorized, search]);
-
-  const renderIcon = useCallback((icon: IconData) => (
-    <TooltipProvider key={icon.name}>
-      <Tooltip>
-        <TooltipTrigger
-          className={cn(
-            "p-2 rounded-md border hover:bg-foreground/10 transition",
-            "flex items-center justify-center"
-          )}
-          onClick={(e) => {
-            e.stopPropagation();
-            handleIconClick(icon.name as IconName, e);
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}>
-          <IconRenderer name={icon.name as IconName} />
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{icon.name}</p>
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  ), [handleIconClick]);
-
-  const renderVirtualContent = useCallback(() => {
-    if (filteredIcons.length === 0) {
-      return (
-        <div className="text-center text-gray-500">
-          No icon found
-        </div>
-      );
-    }
+    const currentValue = value ?? selectedIcon;
+    const virtualItems = virtualizer.getVirtualItems();
 
     return (
-      <div 
-        className="relative w-full overscroll-contain"
-        style={{ 
-          height: `${virtualizer.getTotalSize()}px`,
-        }}
-      >
-        {virtualizer.getVirtualItems().map((virtualItem: VirtualItem) => {
-          const item = virtualItems[virtualItem.index];
-          
-          if (!item) return null;
-          
-          const itemStyle = {
-            position: "absolute" as const,
-            top: 0,
-            left: 0,
-            width: "100%",
-            height: `${virtualItem.size}px`,
-            transform: `translateY(${virtualItem.start}px)`,
-          };
-          
-          if (item.type === "category") {
-            return (
-              <div
-                key={virtualItem.key}
-                style={itemStyle}
-                className="top-0 bg-background z-10"
-              >
-                <h3 className="font-medium text-sm capitalize">
-                  {categorizedIcons[item.categoryIndex]?.name ?? ""}
-                </h3>
-                <div className="h-[1px] bg-foreground/10 w-full" />
-              </div>
-            );
-          }
-          
-          return (
-            <div
-              key={virtualItem.key}
-              data-index={virtualItem.index}
-              style={itemStyle}
-            >
-              <div className="grid grid-cols-5 gap-2 w-full">
-                {item.icons!.map(renderIcon)}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    );
-  }, [virtualizer, virtualItems, categorizedIcons, filteredIcons, renderIcon]);
-
-  React.useEffect(() => {
-    if (isPopoverVisible) {
-      setIsLoading(true);
-      const timer = setTimeout(() => {
-        setIsLoading(false);
-        virtualizer.measure();
-      }, 10);
-      
-      const resizeObserver = new ResizeObserver(() => {
-        virtualizer.measure();
-      });
-      
-      if (parentRef.current) {
-        resizeObserver.observe(parentRef.current);
-      }
-      
-      return () => {
-        clearTimeout(timer);
-        resizeObserver.disconnect();
-      };
-    }
-  }, [isPopoverVisible, virtualizer]);
-
-  return (
-    <Popover open={open ?? isOpen} onOpenChange={handleOpenChange} modal={modal}>
-      <PopoverTrigger ref={ref} asChild {...props}>
-        {children || (
-          <Button variant="outline">
-            {(value || selectedIcon) ? (
-              <>
-                <Icon name={(value || selectedIcon)!} /> {value || selectedIcon}
-              </>
-            ) : (
-              triggerPlaceholder
-            )}
-          </Button>
-        )}
-      </PopoverTrigger>
-      <PopoverContent 
-        className="w-64 p-2 z-[100]"
-        onPointerDownOutside={(e) => {
-          // Only prevent closing when clicking on modal overlay
-          // Allow normal outside clicks to close the popover
-          const target = e.target as HTMLElement;
-          const isDialogElement = target.closest("[role=\"dialog\"]") || target.closest("[data-radix-dialog-overlay]");
-          if (isDialogElement) {
-            // Prevent closing when clicking on dialog elements (modal overlay)
-            e.preventDefault();
-          }
-          // Otherwise, allow the default behavior (closing on outside click)
-        }}
-        onInteractOutside={(e) => {
-          // Only prevent closing when interacting with modal overlay
-          // Allow normal outside clicks to close the popover
-          const target = e.target as HTMLElement;
-          const isDialogElement = target.closest("[role=\"dialog\"]") || target.closest("[data-radix-dialog-overlay]");
-          if (isDialogElement) {
-            // Prevent closing when clicking on dialog elements (modal overlay)
-            e.preventDefault();
-          }
-          // Otherwise, allow the default behavior (closing on outside click)
-        }}>
-        <div 
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}>
-          {searchable && (
-            <Input
-              placeholder={searchPlaceholder}
-              onChange={handleSearchChange}
-              className="mb-2"
-            />
+      <Popover open={open ?? isOpen} onOpenChange={handleOpenChange} modal={modal}>
+        <PopoverTrigger ref={ref} asChild {...props}>
+          {children || (
+            <Button variant="outline" className="w-full justify-start">
+              {currentValue ? (
+                <>
+                  <Icon name={currentValue} className="mr-2 h-4 w-4" /> {currentValue}
+                </>
+              ) : (
+                triggerPlaceholder
+              )}
+            </Button>
           )}
-          {categorized && search.trim() === "" && (
-            <div className="flex flex-row gap-1 mt-2 overflow-x-auto pb-2">
-              {categoryButtons}
-            </div>
-          )}
-          <div
-            ref={parentRef}
-            className="max-h-60 overflow-auto"
-            style={{ scrollbarWidth: "thin" }}
-          >
-            {isLoading ? (
-              <IconsColumnSkeleton />
-            ) : (
-              renderVirtualContent()
+        </PopoverTrigger>
+        <PopoverContent
+          className="w-80 p-2 z-[100]"
+          onPointerDownOutside={(e) => {
+            const target = e.target as HTMLElement;
+            const isDialogElement = target.closest("[role=\"dialog\"]") || target.closest("[data-radix-dialog-overlay]");
+            if (isDialogElement) e.preventDefault();
+          }}
+          onInteractOutside={(e) => {
+            const target = e.target as HTMLElement;
+            const isDialogElement = target.closest("[role=\"dialog\"]") || target.closest("[data-radix-dialog-overlay]");
+            if (isDialogElement) e.preventDefault();
+          }}
+        >
+          <div onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+            {searchable && (
+              <Input
+                placeholder={searchPlaceholder}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="mb-2"
+                autoFocus
+              />
             )}
+            <div ref={parentRef} className="max-h-60 overflow-auto pr-1" style={{ scrollbarWidth: "thin" }}>
+              {filteredIcons.length === 0 ? (
+                <div className="text-center text-sm text-muted-foreground py-8">No icon found</div>
+              ) : (
+                <div style={{ height: `${virtualizer.getTotalSize()}px`, width: "100%", position: "relative" }}>
+                  {virtualItems.map((virtualRow) => {
+                    const row = rows[virtualRow.index];
+                    if (!row) return null;
+                    return (
+                      <div
+                        key={virtualRow.key}
+                        style={{
+                          position: "absolute",
+                          top: 0,
+                          left: 0,
+                          width: "100%",
+                          height: `${virtualRow.size}px`,
+                          transform: `translateY(${virtualRow.start}px)`,
+                        }}
+                      >
+                        <div className="grid grid-cols-5 gap-2">
+                          {row.map((icon) => (
+                            <button
+                              key={icon.name}
+                              title={icon.name}
+                              aria-label={icon.name}
+                              className={cn(
+                                "p-2 rounded-md border hover:bg-foreground/10 transition flex items-center justify-center h-10 w-full",
+                                currentValue === icon.name && "bg-foreground/10 border-foreground/20 ring-1 ring-foreground/20",
+                              )}
+                              onClick={(e) => handleIconClick(icon.name, e)}
+                              type="button"
+                            >
+                              <IconRenderer name={icon.name} className="h-5 w-5" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-});
+        </PopoverContent>
+      </Popover>
+    );
+  },
+);
 IconPicker.displayName = "IconPicker";
 
 interface IconProps extends Omit<LucideProps, "ref"> {
   name: IconName;
 }
 
-const Icon = React.forwardRef<
-  React.ComponentRef<LucideIcon>,
-  IconProps
->(({ name, ...props }, ref) => {
-  return <DynamicIcon name={name} {...props} ref={ref} />;
+const Icon = React.forwardRef<SVGSVGElement, IconProps>(({ name, ...props }, ref) => {
+  const pascal = toPascalCase(name);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const Comp = (LucideIcons as any)[pascal] as React.ComponentType<LucideProps & { ref?: React.Ref<SVGSVGElement> }> | undefined;
+  if (!Comp) return null;
+  return React.createElement(Comp as React.ComponentType<LucideProps>, { ...props, ref } as LucideProps);
 });
 Icon.displayName = "Icon";
 
-export { IconPicker, Icon, type IconName };
+export { IconPicker, Icon };

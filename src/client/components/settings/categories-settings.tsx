@@ -85,7 +85,7 @@ function LoadDefaultsModal({
               <div key={`${template.key}-${index}`} className="flex items-center justify-between gap-2 p-3 rounded-lg border bg-card">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="flex-shrink-0 flex items-center justify-center rounded-md bg-muted h-8 w-8">
-                    {template.iconName ? <Icon name={template.iconName as IconName} className="w-4 h-4" /> : <Tag className="w-4 h-4 text-muted-foreground" />}
+                    {template.iconName ? <Icon name={template.iconName} className="w-4 h-4" /> : <Tag className="w-4 h-4 text-muted-foreground" />}
                   </div>
                   <span className="font-medium text-sm truncate">{t(template.key)}</span>
                 </div>
@@ -214,7 +214,7 @@ export default function CategoriesSettings() {
       <div className="flex items-center gap-3 flex-1 min-w-0">
         <div className="flex-shrink-0 flex items-center justify-center rounded-md bg-muted h-8 w-8">
           {category.iconName ? (
-            <Icon name={category.iconName as IconName} className="w-4 h-4" />
+            <Icon name={category.iconName} className="w-4 h-4" />
           ) : (
             <Tag className="w-4 h-4 text-muted-foreground" />
           )}
@@ -393,7 +393,7 @@ export default function CategoriesSettings() {
               <div className="flex flex-col gap-2">
                 <Label>{t("category_icon")}</Label>
                 <IconPicker 
-                  value={formData.iconName as IconName | undefined} 
+                  value={formData.iconName} 
                   onValueChange={(val) => setFormData({...formData, iconName: val})}
                   triggerPlaceholder={tFinances("select_icon")}
                   modal={true}
@@ -401,7 +401,7 @@ export default function CategoriesSettings() {
                   <Button variant="outline" className="w-full justify-start">
                     {formData.iconName ? (
                       <>
-                        <Icon name={formData.iconName as IconName} className="w-4 h-4 mr-2" />
+                        <Icon name={formData.iconName} className="w-4 h-4 mr-2" />
                         {formData.iconName}
                       </>
                     ) : (

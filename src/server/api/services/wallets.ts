@@ -1,26 +1,11 @@
 import db from "@/server/db";
-import { type Transaction, transactions, transactions as transactionsSchema} from "@/server/db/transaction";
-import { and, eq, lte, not } from "drizzle-orm";
+import { type Transaction } from "@/server/db/transaction";
+import { and, eq, lte, sql } from "drizzle-orm";
 import { env } from "@/env";
 import { redis } from "@/server/api/cache/cache";
 import { type Wallet, wallets } from "@/server/db/wallet";
 import { DateTime } from "luxon";
-
-export async function calculateWalletBalance(walletId: string) {
-  const txs: Transaction[] = await db.query.transactions.findMany({
-    where: eq(transactionsSchema.walletId, walletId),
-  });
-
-  const balance = txs.reduce((acc, transaction) => {
-    if (!transaction.amount) return acc;
-    const amt = Number(transaction.amount);
-    if (transaction.type === "expense") return acc - amt;
-    if (transaction.type === "income" || transaction.type === "adjustment") return acc + amt;
-    return acc;
-  }, 0);
-
-  return balance;
-}
+import { walletDigest } from "@/server/db/digest";
 
 /**
  * class to interact with exchange rate API
@@ -255,36 +240,13 @@ type WalletWithTransactions = Wallet & {
   transactions: Transaction[];
 }
 
-function getSignedAmount(t: Transaction): number {
-  const amt = Number(t.amount ?? 0);
-  if (t.type === "expense") return -amt;
-  if (t.type === "income" || t.type === "adjustment") return amt;
-  return 0; // transfer and unknown contribute 0 to net worth (already accounted via wallet balances)
-}
-
-export async function calculateTotalBalance(userId: string, userMainCurrency: string, startDate?: Date | null, endDate?: Date | null, isSavingAccount = false): Promise<WalletsStats> {
-  let totalBalance = 0;
-  const isHistorical = !!startDate;
-  // For historical snapshot we need balance as of startDate (past), not window sum
-  const historicalCutoff = startDate ?? null;
-
-  const res_wallets: WalletWithTransactions[] = await db.query.wallets.findMany({
-    where: and(eq(wallets.userId, userId), isSavingAccount ? eq(wallets.isSavingAccount, true) : undefined),
-    with: {
-      transactions: {
-        where: isHistorical && historicalCutoff
-          ? lte(transactions.transaction_date, historicalCutoff)
-          : not(eq(transactions.type, "adjustment")),
-      },
-    },
-    orderBy: (wallets, { asc }) => [asc(wallets.name)],
-  });
-
+export async function calculateTotalBalance(userId: string, userMainCurrency: string, startDate?: Date | null, _endDate?: Date | null, isSavingAccount = false): Promise<WalletsStats> {
   if (!userMainCurrency) {
     throw new Error("User main currency not found");
   }
 
-  // Fetch exchange rates in parallel (cache prevents N API calls)
+  const cutoff = startDate ? DateTime.fromJSDate(startDate).endOf("day").toJSDate() : DateTime.now().endOf("day").toJSDate();
+
   const rateCache = new Map<string, number>();
   async function getRate(from: string): Promise<number> {
     if (from === userMainCurrency) return 1;
@@ -294,24 +256,36 @@ export async function calculateTotalBalance(userId: string, userMainCurrency: st
     return data.rate;
   }
 
-  for (const wallet of res_wallets) {
-    const walletBalance = isHistorical
-      ? wallet.transactions.reduce((acc: number, t: Transaction) => acc + getSignedAmount(t), 0)
-      : Number(wallet.balance);
+  const perWalletNets = await db
+    .select({
+      walletId: walletDigest.walletId,
+      net: sql<string>`coalesce(sum(CAST(${walletDigest.income} AS numeric) + CAST(${walletDigest.adjustment} AS numeric) - CAST(${walletDigest.expense} AS numeric)), 0)`,
+    })
+    .from(walletDigest)
+    .where(and(eq(walletDigest.userId, userId), eq(walletDigest.period, "day"), lte(walletDigest.periodStart, cutoff)))
+    .groupBy(walletDigest.walletId);
 
-    const rate = await getRate(wallet.currency);
-    totalBalance += walletBalance * rate;
+  const netByWallet = new Map<string, number>();
+  for (const r of perWalletNets) netByWallet.set(r.walletId, Number(r.net ?? 0));
+
+  const allWallets = await db.query.wallets.findMany({
+    where: and(eq(wallets.userId, userId), isSavingAccount ? eq(wallets.isSavingAccount, true) : undefined),
+    orderBy: (wallets, { asc }) => [asc(wallets.name)],
+  });
+
+  let totalBalance = 0;
+  const resWallets: WalletWithTransactions[] = [];
+  for (const w of allWallets) {
+    const net = netByWallet.get(w.id) ?? 0;
+    const rate = await getRate(w.currency);
+    totalBalance += net * rate;
+    resWallets.push({ ...w, balance: String(net), transactions: [] as Transaction[] });
   }
 
   return {
     totalBalance: Number(totalBalance.toFixed(2)),
-    wallets: res_wallets.map((wallet) => ({
-      ...wallet,
-      balance: String(isHistorical
-        ? wallet.transactions.reduce((acc: number, t: Transaction) => acc + getSignedAmount(t), 0)
-        : Number(wallet.balance)),
-    }))
-  }
+    wallets: resWallets,
+  };
 }
 
 export async function calculateWalletTrends(

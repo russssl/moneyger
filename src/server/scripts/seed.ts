@@ -1,9 +1,10 @@
-import { user, wallets, transactions, transfers, categories } from "../db/schema";
+import { user, wallets, transactions, transfers, categories, walletDigest } from "../db/schema";
 import db from "../db";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/server/lib/auth";
 import crypto from "crypto";
 import { execSync } from "child_process";
+import { DateTime } from "luxon";
 
 // Helper for running shell commands
 const runCommand = (command: string) => {
@@ -88,8 +89,70 @@ async function seedDemoUser() {
     .set({ currency: "USD" })
     .where(eq(user.email, "demo@demo.com"));
 
-  // --- 5. Prepare seed data ---
+  // --- 5. Prepare seed data (in-memory digest aggregation) ---
   const availableCurrencies = ["USD", "EUR", "GBP", "JPY", "PLN"] as const;
+
+  // Digest aggregation: key = walletId|period|periodStartISO
+  const digestMap = new Map<string, typeof walletDigest.$inferInsert>();
+  const getPeriodBounds = (date: Date, period: "day" | "week" | "month"): { start: Date; end: Date } => {
+    const dt = DateTime.fromJSDate(date);
+    if (period === "day") return { start: dt.startOf("day").toJSDate(), end: dt.endOf("day").toJSDate() };
+    if (period === "week") {
+      const start = dt.minus({ days: dt.weekday - 1 }).startOf("day");
+      const end = start.plus({ days: 6 }).endOf("day");
+      return { start: start.toJSDate(), end: end.toJSDate() };
+    }
+    return { start: dt.startOf("month").toJSDate(), end: dt.endOf("month").toJSDate() };
+  };
+  const bumpDigest = (walletId: string, userId: string, type: string, amount: number, date: Date) => {
+    for (const period of ["day", "week", "month"] as const) {
+      const { start, end } = getPeriodBounds(date, period);
+      const key = `${walletId}|${period}|${start.toISOString()}`;
+      let entry = digestMap.get(key);
+      if (!entry) {
+        entry = {
+          walletId,
+          userId,
+          period,
+          periodStart: start,
+          periodEnd: end,
+          income: "0",
+          expense: "0",
+          adjustment: "0",
+          count: 0,
+        };
+        digestMap.set(key, entry);
+      }
+      if (type === "income") entry.income = String(Number(entry.income ?? 0) + amount);
+      else if (type === "expense") entry.expense = String(Number(entry.expense ?? 0) + amount);
+      else if (type === "adjustment") entry.adjustment = String(Number(entry.adjustment ?? 0) + amount);
+      entry.count = Number(entry.count ?? 0) + 1;
+    }
+  };
+  const bumpDigestTransfer = (fromWalletId: string, toWalletId: string, userId: string, date: Date) => {
+    for (const period of ["day", "week", "month"] as const) {
+      const { start, end } = getPeriodBounds(date, period);
+      for (const walletId of [fromWalletId, toWalletId]) {
+        const key = `${walletId}|${period}|${start.toISOString()}`;
+        let entry = digestMap.get(key);
+        if (!entry) {
+          entry = {
+            walletId,
+            userId,
+            period,
+            periodStart: start,
+            periodEnd: end,
+            income: "0",
+            expense: "0",
+            adjustment: "0",
+            count: 0,
+          };
+          digestMap.set(key, entry);
+        }
+        entry.count = Number(entry.count ?? 0) + 1;
+      }
+    }
+  };
 
   console.log("🧠 Preparing categories...");
 
@@ -166,6 +229,31 @@ async function seedDemoUser() {
   const baseDate = new Date();
   baseDate.setHours(0, 0, 0, 0);
 
+  // Seed adjustment digests + transactions for initial balances (so digest net matches wallet balance and fallback scan matches)
+  const adjustDate = new Date(baseDate);
+  adjustDate.setDate(adjustDate.getDate() - DAYS_SPREAD);
+  const adjustmentTxs: typeof transactions.$inferInsert[] = [];
+  for (const w of walletsToInsert) {
+    const init = Number(w.balance ?? 0);
+    if (init !== 0) {
+      bumpDigest(w.id!, demoUser.id, "adjustment", init, adjustDate);
+      adjustmentTxs.push({
+        userId: demoUser.id,
+        walletId: w.id!,
+        amount: String(init),
+        type: "adjustment",
+        transaction_date: adjustDate,
+        description: "Initial balance",
+      });
+    }
+  }
+  if (adjustmentTxs.length > 0) {
+    console.log(`💾 Inserting ${adjustmentTxs.length.toLocaleString()} adjustment transactions for initial balances...`);
+    for (let i = 0; i < adjustmentTxs.length; i += INSERT_BATCH_SIZE) {
+      await db.insert(transactions).values(adjustmentTxs.slice(i, i + INSERT_BATCH_SIZE));
+    }
+  }
+
   const flushBatch = async () => {
     if (batch.length === 0) return;
     await db.insert(transactions).values(batch);
@@ -198,6 +286,7 @@ async function seedDemoUser() {
 
     const delta = type === "income" ? amount : -amount;
     walletBalanceById.set(walletId, (walletBalanceById.get(walletId) ?? 0) + delta);
+    bumpDigest(walletId, demoUser.id, type, amount, txDate);
 
     batch.push({
       userId: demoUser.id,
@@ -256,6 +345,7 @@ async function seedDemoUser() {
 
     walletBalanceById.set(fromWalletId, fromBal - amount);
     walletBalanceById.set(toWalletId, (walletBalanceById.get(toWalletId) ?? 0) + amountReceived);
+    bumpDigestTransfer(fromWalletId, toWalletId, demoUser.id, date);
 
     transferTxBatch.push({
       userId: demoUser.id,
@@ -291,6 +381,15 @@ async function seedDemoUser() {
     const finalBalance = walletBalanceById.get(w.id!) ?? 0;
     await db.update(wallets).set({ balance: String(finalBalance) }).where(and(eq(wallets.id, w.id!), eq(wallets.userId, demoUser.id)));
   }
+
+  console.log(`📊 Inserting ${digestMap.size.toLocaleString()} digests (aggregated 3 periods per wallet)...`);
+  const digests = [...digestMap.values()];
+  for (let i = 0; i < digests.length; i += INSERT_BATCH_SIZE) {
+    const chunk = digests.slice(i, i + INSERT_BATCH_SIZE);
+    await db.insert(walletDigest).values(chunk);
+    if (i % (INSERT_BATCH_SIZE * 10) === 0) console.log(`✅ Digests ${Math.min(i + chunk.length, digests.length).toLocaleString()} / ${digests.length.toLocaleString()}`);
+  }
+  console.log(`✅ Digests inserted: ${digests.length.toLocaleString()}`);
 
   console.log("✨ Seeding complete, email: demo@demo.com, password: Tr0ub4dor&3-Correct-Horse-Battery-Staple");
 }

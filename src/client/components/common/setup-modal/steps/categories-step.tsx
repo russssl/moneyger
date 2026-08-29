@@ -56,7 +56,7 @@ function CategoryRow({
       <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
         <div className="flex-shrink-0 flex items-center justify-center rounded-md bg-muted h-7 w-7 sm:h-8 sm:w-8">
           {category.iconName ? (
-            <Icon name={category.iconName as IconName} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <Icon name={category.iconName} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           ) : (
             <Tag className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-muted-foreground" />
           )}
