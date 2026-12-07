@@ -1,5 +1,4 @@
 
-import type React from "react"
 import { createFileRoute, useLocation, Navigate } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "@/client/hooks/use-auth"

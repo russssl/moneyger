@@ -1,4 +1,4 @@
-import * as React from "react"
+import type * as React from "react"
 import { Calendar as CalendarIcon } from "lucide-react"
 import { type DateRange } from "react-day-picker"
 import { DateTime } from "luxon"

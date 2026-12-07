@@ -1,4 +1,4 @@
-import * as React from "react"
+import type * as React from "react"
 import { LayoutDashboard, PiggyBank, ReceiptText, BarChart3, Repeat, Target } from "lucide-react"
 import { NavMain } from "@/client/components/layout/nav-main"
 import { NavUser } from "@/client/components/layout/nav-user"

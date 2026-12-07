@@ -1,5 +1,4 @@
 
-import * as React from "react"
 import { Globe } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/client/components/ui/button"

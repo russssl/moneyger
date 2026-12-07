@@ -24,7 +24,6 @@ if (env.OIDC_DISCOVERY_URL && env.OIDC_CLIENT_ID && env.OIDC_CLIENT_SECRET) {
       clientId: env.OIDC_CLIENT_ID,
       clientSecret: env.OIDC_CLIENT_SECRET,
       discoveryUrl: env.OIDC_DISCOVERY_URL,
-      issuer: env.OIDC_ISSUER || undefined,
       scopes: env.OIDC_SCOPES ? env.OIDC_SCOPES.split(",").map((s) => s.trim()) : ["openid", "email", "profile"],
       pkce: true,
     })
@@ -45,8 +44,10 @@ export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: "pg",
   }),
-  experimental: {
-    joins: true,
+  advanced: {
+    database: {
+      joins: true,
+    },
   },
   session: {
     cookieCache: {

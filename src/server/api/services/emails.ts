@@ -1,6 +1,6 @@
 import { env } from "@/env";
 import { ResetPasswordEmailTemplate, VerificationEmailTemplate } from "@/server/components/email-template";
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as React from "react";
 
@@ -10,9 +10,9 @@ type SendEmailOptions = {
   react: React.ReactElement;
 };
 
-let smtpTransport: nodemailer.Transporter | null = null;
+let smtpTransport: Transporter | null = null;
 
-function getSmtpTransport(): nodemailer.Transporter | null {
+function getSmtpTransport(): Transporter | null {
   if (!env.SMTP_HOST) return null;
   if (smtpTransport) return smtpTransport;
   smtpTransport = nodemailer.createTransport({

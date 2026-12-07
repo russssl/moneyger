@@ -1,6 +1,6 @@
 "use client";
 
-import * as React from "react";
+import type * as React from "react";
 import { Minus, TrendingDown, TrendingUp } from "lucide-react";
 
 import { cn } from "@/client/lib/utils";

@@ -1,5 +1,4 @@
 
-import * as React from "react"
 import { Computer, Moon, Sun } from "lucide-react"
 import { useTheme } from "@/client/components/common/theme-provider"
 import { useTranslation } from "react-i18next"

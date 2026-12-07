@@ -1,4 +1,4 @@
-import React from "react"
+import type React from "react"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/client/components/ui/card"
 import { cn } from "@/client/lib/utils"
 
