@@ -1,21 +1,22 @@
-import { useSidebar } from "@/client/components/ui/sidebar"
-import { useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
+import { useSidebar } from "@/client/components/ui/sidebar"
+import { WALLET_COLORS } from "@/walletColors"
+
+// The mark is the balance bar: money split between wallets
+const SEGMENTS = [10, 6, 4, 2]
+
 export default function AppLogo() {
   const { state } = useSidebar()
-  const navigate = useNavigate()
   const { t } = useTranslation("settings")
-  const goHome = () => {
-    void navigate({ to: "/" })
-  }
+  const collapsed = state === "collapsed"
+
   return (
-    <div className="flex items-center justify-center">
-      <div
-        className="text-xl font-semibold text-foreground tracking-tight cursor-pointer transition-opacity duration-200 hover:opacity-70"
-        onClick={goHome}
-      >
-        {state === "collapsed" ? t("app_name_short") : t("app_name")}
-      </div>
-    </div>
+    <Link to="/" className="flex flex-col gap-1.5 px-2 py-2" aria-label={t("app_name")}>
+      {!collapsed && <span className="font-mono text-lg font-semibold lowercase leading-none tracking-tight">{t("app_name")}</span>}
+      <span className="flex h-1.5 gap-px" aria-hidden>
+        {SEGMENTS.map((size, i) => <span key={i} style={{ flexGrow: size, backgroundColor: WALLET_COLORS[i] }} />)}
+      </span>
+    </Link>
   )
 }

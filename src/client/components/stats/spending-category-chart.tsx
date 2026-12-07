@@ -5,26 +5,8 @@ import { Skeleton } from "@/client/components/ui/skeleton"
 import { ErrorAlert } from "@/client/components/common/error-alert"
 import { useFetch } from "@/client/hooks/use-api"
 import { useTranslation } from "react-i18next"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/client/components/ui/tooltip"
-import { CircleHelp } from "lucide-react"
 import { useState } from "react"
 
-function CardHelp({ text }: { text: string }) {
-  return (
-    <TooltipProvider delayDuration={200}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button type="button" aria-label="Info" className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded-full border bg-background text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-muted/40 dark:border-muted-foreground/20 transition-colors shrink-0 shadow-sm">
-            <CircleHelp className="h-3 w-3" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="top" className="max-w-[300px] whitespace-normal text-xs leading-relaxed bg-popover text-popover-foreground border shadow-md">
-          {text}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  )
-}
 
 type SpendingPoint = { category: string | null; totalSpent: number }
 
@@ -109,8 +91,7 @@ export default function SpendingCategoryChart({
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("spending_by_category")} <CardHelp text={t("stats.help.spending_by_category")} /></CardTitle>
-          <CardDescription>{t("spending_by_category_description")}</CardDescription>
+          <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("spending_by_category")}</CardTitle>
         </CardHeader>
         <CardContent>
           <Skeleton className="h-64 w-full" />
@@ -123,7 +104,7 @@ export default function SpendingCategoryChart({
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("spending_by_category")} <CardHelp text={t("stats.help.spending_by_category")} /></CardTitle>
+          <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("spending_by_category")}</CardTitle>
         </CardHeader>
         <CardContent>
           <ErrorAlert error={error} />
@@ -135,9 +116,9 @@ export default function SpendingCategoryChart({
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("spending_by_category")} <CardHelp text={t("stats.help.spending_by_category")} /></CardTitle>
+        <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("spending_by_category")}</CardTitle>
         <CardDescription>
-          {t("spending_by_category_description")} • {chartData.length} {t("categories").toLowerCase()} •{" "}
+          {chartData.length} {t("categories").toLowerCase()} •{" "}
           {new Intl.NumberFormat(undefined, { style: "currency", currency: displayCurrency }).format(total)}
         </CardDescription>
       </CardHeader>
@@ -183,7 +164,7 @@ export default function SpendingCategoryChart({
                   className={`flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left transition hover:bg-muted/50 ${isHidden ? "opacity-60" : ""}`}
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className={`h-2 w-2 rounded-full shrink-0 ${isHidden ? "opacity-30" : ""}`} style={{ background: c.fill }} />
+                    <span className={`h-2 w-2 rounded shrink-0 ${isHidden ? "opacity-30" : ""}`} style={{ background: c.fill }} />
                     <span className={`truncate ${isHidden ? "line-through text-muted-foreground" : ""}`}>{c.name}</span>
                   </div>
                   <span className={`font-mono font-medium shrink-0 ${isHidden ? "line-through text-muted-foreground" : ""}`}>

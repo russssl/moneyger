@@ -14,10 +14,10 @@ export const checkStrength = (pass: string) => {
 
 export const getStrengthColor = (score: number) => {
   if (score === 0) return "bg-border";
-  if (score <= 1) return "bg-red-500";
+  if (score <= 1) return "bg-negative";
   if (score <= 2) return "bg-orange-500";
   if (score === 3) return "bg-amber-500";
-  return "bg-emerald-500";
+  return "bg-positive";
 };
 
 export const getStrengthText = (score: number) => {

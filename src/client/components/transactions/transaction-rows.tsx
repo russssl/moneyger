@@ -1,10 +1,13 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Trash2 } from "lucide-react"
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Repeat, Trash2 } from "lucide-react"
 import { DateTime } from "luxon"
+import { useState } from "react"
+import RecurringForm, { type RecurringDraft } from "@/client/components/recurring/recurring-form"
 import { toast } from "sonner"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/client/components/ui/button"
 import { Icon } from "@/client/components/ui/icon-picker"
 import { useMutation } from "@/client/hooks/use-api"
+import { useWalletColors } from "@/client/hooks/use-wallet-colors"
 import { cn } from "@/client/lib/utils"
 import { type TransactionWithCategory } from "@/server/db/transaction"
 
@@ -33,13 +36,16 @@ function useDeleteTransaction() {
   return { remove, isDeleting: mutation.isPending }
 }
 
-function Row({ transaction, showDate, onDelete, isDeleting }: {
+function Row({ transaction, showDate, onDelete, onRepeat, isDeleting }: {
+  onRepeat: (transaction: TransactionWithCategory) => void
   transaction: TransactionWithCategory
   showDate: boolean
   onDelete: (id: string) => void
   isDeleting: boolean
 }) {
   const { t } = useTranslation("general")
+  const { t: tRecurring } = useTranslation("recurring")
+  const color = useWalletColors()
   const { type, category, wallet, transaction_date: date } = transaction
   const destination = transaction.transfers?.[0]?.toWallet?.name
   const TypeIcon = type === "income" ? ArrowDownLeft : type === "transfer" ? ArrowLeftRight : ArrowUpRight
@@ -51,17 +57,31 @@ function Row({ transaction, showDate, onDelete, isDeleting }: {
   ].filter(Boolean).join(" · ")
 
   return (
-    <li className="group flex items-center gap-3 py-3">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+    <li className="group relative flex items-center gap-3 py-3 pl-3">
+      <span aria-hidden className="absolute inset-y-2.5 left-0 w-[3px] rounded" style={{ backgroundColor: color(transaction.walletId) }} />
+      <span className="grid w-5 shrink-0 place-items-center text-muted-foreground">
         {category?.iconName ? <Icon name={category.iconName} className="h-4 w-4" /> : <TypeIcon className="h-4 w-4" />}
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{transaction.description || category?.name || (type ? t(type as "expense") : "")}</p>
         <p className="truncate text-xs text-muted-foreground">{details}</p>
       </div>
-      <span className={cn("whitespace-nowrap text-sm font-medium tabular-nums", type === "income" && "text-emerald-600 dark:text-emerald-400", type === "transfer" && "text-muted-foreground")}>
+      <span className={cn("whitespace-nowrap font-mono text-sm font-medium", type === "transfer" && "text-muted-foreground")}>
         {type === "income" ? "+" : type === "expense" ? "−" : ""}{money(transaction.amount, wallet.currency)}
       </span>
+      {/* A transfer's destination isn't in the list data, so only income and expenses can be repeated from here */}
+      {type !== "transfer" && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="hidden h-8 w-8 shrink-0 text-muted-foreground focus-visible:opacity-100 sm:inline-flex md:opacity-0 md:group-hover:opacity-100"
+          aria-label={tRecurring("repeat")}
+          title={tRecurring("repeat")}
+          onClick={() => onRepeat(transaction)}
+        >
+          <Repeat className="h-4 w-4" />
+        </Button>
+      )}
       {/* Always visible on touch screens; on pointer devices it appears with the row */}
       <Button
         variant="ghost"
@@ -80,15 +100,32 @@ function Row({ transaction, showDate, onDelete, isDeleting }: {
 /** Transactions as a list, optionally under a heading per day. */
 export function TransactionRows({ transactions, groupByDay = false }: { transactions: TransactionWithCategory[]; groupByDay?: boolean }) {
   const { remove, isDeleting } = useDeleteTransaction()
+  const [repeating, setRepeating] = useState<RecurringDraft>()
+  const [formOpen, setFormOpen] = useState(false)
+
+  const repeat = (transaction: TransactionWithCategory) => {
+    // The first copy is a month after the original, so the original isn't entered twice
+    setRepeating({
+      type: transaction.type as "income" | "expense",
+      walletId: transaction.walletId,
+      categoryId: transaction.categoryId ?? undefined,
+      amount: transaction.amount,
+      description: transaction.description ?? transaction.category?.name,
+      startDate: DateTime.fromJSDate(new Date(transaction.transaction_date ?? Date.now())).plus({ months: 1 }).toISODate()!,
+    })
+    setFormOpen(true)
+  }
   const rows = (items: TransactionWithCategory[]) => (
     <ul className="divide-y divide-border/60">
       {items.map((transaction) => (
-        <Row key={transaction.id} transaction={transaction} showDate={!groupByDay} onDelete={(id) => void remove(id)} isDeleting={isDeleting} />
+        <Row key={transaction.id} transaction={transaction} showDate={!groupByDay} onDelete={(id) => void remove(id)} onRepeat={repeat} isDeleting={isDeleting} />
       ))}
     </ul>
   )
 
-  if (!groupByDay) return rows(transactions)
+  const form = <RecurringForm open={formOpen} onOpenChange={setFormOpen} draft={repeating} />
+
+  if (!groupByDay) return <>{rows(transactions)}{form}</>
 
   const days = new Map<string, TransactionWithCategory[]>()
   for (const transaction of transactions) {
@@ -106,6 +143,7 @@ export function TransactionRows({ transactions, groupByDay = false }: { transact
           {rows(items)}
         </section>
       ))}
+      {form}
     </div>
   )
 }

@@ -32,7 +32,7 @@ export function ThemeStep({ selectedTheme, onThemeSelect }: ThemeStepProps) {
             onClick={() => onThemeSelect(id)}
             className={cn(
               "flex w-full flex-row items-center justify-start gap-3 rounded-lg border-2 p-3 transition-colors duration-200 sm:flex-col sm:justify-center sm:gap-0 sm:p-6",
-              selectedTheme === id ? "border-primary bg-primary/10 shadow-md" : "border-muted hover:border-muted-foreground/50",
+              selectedTheme === id ? "border-primary bg-primary/10" : "border-muted hover:border-muted-foreground/50",
             )}
           >
             <Icon className={cn("h-4 w-4 shrink-0 transition-colors sm:mb-3 sm:h-6 sm:w-6", selectedTheme === id ? "text-primary" : "text-muted-foreground")} />

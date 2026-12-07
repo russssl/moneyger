@@ -107,9 +107,9 @@ function VerifyEmailPage() {
       <div className="fixed inset-0 flex items-center justify-center p-4 overflow-hidden">
         <Card className="w-full max-w-md">
           <CardHeader className="text-center">
-            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded bg-muted">
               {status === "verifying" && <MailCheck className="h-6 w-6 animate-pulse text-muted-foreground" />}
-              {status === "success" && <CheckCircle className="h-6 w-6 text-green-600" />}
+              {status === "success" && <CheckCircle className="h-6 w-6 text-positive" />}
               {status === "error" && <XCircle className="h-6 w-6 text-destructive" />}
               {status === "idle" && <MailCheck className="h-6 w-6 text-muted-foreground" />}
             </div>

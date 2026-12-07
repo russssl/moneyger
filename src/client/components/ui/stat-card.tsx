@@ -29,7 +29,7 @@ function StatCardLabel({ className, ...props }: StatCardLabelProps) {
     <p
       data-slot="stat-card-label"
       className={cn(
-        "font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground",
+        "text-sm text-muted-foreground",
         className,
       )}
       {...props}
@@ -44,7 +44,7 @@ function StatCardValue({ className, ...props }: StatCardValueProps) {
     <p
       data-slot="stat-card-value"
       className={cn(
-        "text-3xl font-semibold tracking-[-0.035em] text-foreground",
+        "font-mono text-3xl font-medium tracking-tight text-foreground",
         className,
       )}
       {...props}
@@ -65,16 +65,12 @@ function StatCardDelta({
 }: StatCardDeltaProps) {
   const Icon =
     trend === "up" ? TrendingUp : trend === "down" ? TrendingDown : Minus;
-  const isFlat = trend === "flat";
   return (
     <span
       data-slot="stat-card-delta"
       data-trend={trend}
       className={cn(
-        "inline-flex w-fit items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[11px] leading-none",
-        isFlat
-          ? "border-border bg-muted text-muted-foreground"
-          : "border-transparent bg-foreground text-background",
+        "inline-flex w-fit items-center gap-1 text-xs text-muted-foreground",
         className,
       )}
       {...props}

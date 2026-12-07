@@ -57,7 +57,7 @@ export default function ConnectedAccount({ accounts, provider }: { accounts: any
   return (
     <div className="flex items-center justify-between">
       <div className="flex items-center space-x-3">
-        <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
+        <div className="w-8 h-8 rounded bg-muted flex items-center justify-center">
           {provider?.icon}
         </div>
         <div>

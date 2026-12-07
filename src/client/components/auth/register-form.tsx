@@ -83,7 +83,7 @@ export default function RegisterForm() {
   if (pendingVerification) {
     return (
       <div className="space-y-4 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded bg-primary/10">
           <MailCheck className="h-6 w-6 text-primary" />
         </div>
         <div className="space-y-2">
@@ -97,7 +97,7 @@ export default function RegisterForm() {
         </div>
         {error && <ErrorAlert error={error} />}
         {resendSuccess && (
-          <div className="rounded-md bg-green-50 dark:bg-green-950/30 p-3 text-sm text-green-700 dark:text-green-300">
+          <div className="rounded-md border-l-2 border-positive p-3 text-sm text-positive">
             {t("verification_email_sent")}
           </div>
         )}

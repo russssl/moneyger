@@ -9,14 +9,9 @@ import NetWorthChart from "@/client/components/stats/net-worth-chart"
 import IncomeExpenseChart from "@/client/components/stats/income-expense-chart"
 import { Navigate } from "@tanstack/react-router"
 import { PageContainer, PageHeading } from "@/client/components/layout/page-heading"
+import FlowChart from "@/client/components/stats/flow-chart"
+import UpcomingCard from "@/client/components/recurring/upcoming-card"
 import { AppLayout } from "@/client/components/app-layout"
-
-function getWelcomeMessage() {
-  const hour = new Date().getHours()
-  if (hour < 12) return "good_morning"
-  if (hour < 18) return "good_afternoon"
-  return "good_evening"
-}
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardPage,
@@ -24,12 +19,10 @@ export const Route = createFileRoute("/dashboard")({
 
 function DashboardPage() {
   const { data: session, isLoading } = useAuth()
-  const { t } = useTranslation("HomePage")
+  const { t: tBreadcrumbs } = useTranslation("breadcrumbs")
 
   if (isLoading) return null
   if (!session) return <Navigate to="/login" />
-
-  const displayName = session.user.name?.trim() ?? ""
 
   return (
     <AppLayout>
@@ -37,13 +30,15 @@ function DashboardPage() {
         <PagesHeader />
         <PageContainer>
           <PageHeading
-            title={t(getWelcomeMessage(), { name: displayName })}
+            title={tBreadcrumbs("dashboard")}
             actions={<QuickActions className="hidden sm:flex" />}
           />
 
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <div className="lg:col-span-5"><TotalBalance /></div>
             <div className="lg:col-span-7"><TransactionList /></div>
+            <div className="min-w-0 lg:col-span-12"><FlowChart /></div>
+            <UpcomingCard className="lg:col-span-12" />
             <div className="flex lg:col-span-6"><NetWorthChart className="w-full" /></div>
             <div className="flex lg:col-span-6"><IncomeExpenseChart className="w-full" /></div>
           </section>

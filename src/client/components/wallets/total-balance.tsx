@@ -2,6 +2,7 @@ import { Card, CardTitle, CardHeader, CardContent } from "@/client/components/ui
 import { Briefcase } from "lucide-react";
 import { cn } from "@/client/lib/utils";
 import DashboardWallets from "./dashboard-wallets";
+import BalanceBar from "./balance-bar";
 import { useFetch } from "@/client/hooks/use-api";
 import { useEffect, useState } from "react";
 import { NoItems } from "@/client/components/common/no-items";
@@ -55,7 +56,7 @@ export default function TotalBalance() {
         <CardHeader className="pb-3 sm:pb-6 flex flex-row items-center justify-between gap-2 space-y-0">
           <CardTitle className="text-base">{t("wallets_title")}</CardTitle>
         </CardHeader>
-        <CardContent className={cn("pt-0 flex-1 flex flex-col px-4 sm:px-6")}>
+        <CardContent className={cn("flex-1 flex flex-col")}>
           <div className="space-y-3 sm:space-y-4 flex-1 flex flex-col">
             {isLoading ? (
               <>
@@ -82,7 +83,7 @@ export default function TotalBalance() {
               <>
                 {wallets?.length > 0 && (
                   <StatCard className="border-0 p-0 shadow-none gap-1.5">
-                    <StatCardLabel className="font-sans text-xs normal-case tracking-normal">{t("total_balance")}</StatCardLabel>
+                    <StatCardLabel>{t("total_balance")}</StatCardLabel>
                     <StatCardValue className="text-4xl tabular-nums">
                       {totalBalance
                         ? totalBalance.toLocaleString("en-US", {
@@ -96,6 +97,7 @@ export default function TotalBalance() {
                     </StatCardValue>
                   </StatCard>
                 )}
+                <BalanceBar />
                 <div className="space-y-1.5 flex-1 flex flex-col">
                   {wallets?.length === 0 ? (
                     <div className="flex-1">

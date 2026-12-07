@@ -27,7 +27,7 @@ const DrawerOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DrawerPrimitive.Overlay
     ref={ref}
-    className={cn("fixed inset-0 z-50 bg-black/80", className)}
+    className={cn("fixed inset-0 z-50 bg-black/60", className)}
     {...props}
   />
 ))
@@ -42,12 +42,12 @@ const DrawerContent = React.forwardRef<
     <DrawerPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background px-4 sm:px-6 pb-3 sm:pb-10",
+        "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto max-h-[92dvh] flex-col border-t-2 border-foreground bg-background px-4 sm:px-6 pb-3 sm:pb-10",
         className
       )}
       {...props}
     >
-      {!disableClose && <div className="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted" />}
+      {!disableClose && <div className="mx-auto mt-3 h-1 w-10 shrink-0 bg-muted-foreground/40" />}
       {children}
     </DrawerPrimitive.Content>
   </DrawerPortal>
@@ -59,7 +59,7 @@ const DrawerHeader = ({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
-    className={cn("grid gap-1.5 px-0 py-4 text-center sm:text-left", className)}
+    className={cn("grid gap-1.5 px-0 py-4 text-left", className)}
     {...props}
   />
 )

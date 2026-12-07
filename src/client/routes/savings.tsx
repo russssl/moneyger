@@ -23,7 +23,7 @@ function SavingsPage() {
       <div className="min-h-screen bg-background">
         <PagesHeader />
         <PageContainer>
-          <PageHeading title={t("savings_title")} description={t("savings_description")} />
+          <PageHeading title={t("savings_title")} />
           <SavingsPageContent />
         </PageContainer>
       </div>

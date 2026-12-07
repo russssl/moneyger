@@ -8,7 +8,7 @@ export default function AddonInput({ value, setValue, addonText, type, placehold
   
   return (
     <div className="*:not-first:mt-2">
-      <div className="flex rounded-lg shadow-xs">
+      <div className="flex rounded-lg">
         <Input
           id={id}
           className={cn("-me-px rounded-e-none shadow-none", addonText ? "rounded-e-none" : "rounded", className)}

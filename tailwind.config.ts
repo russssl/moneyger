@@ -11,15 +11,24 @@ export default {
   theme: {
   	extend: {
   		fontFamily: {
-  			sans: ["var(--font-sans)", ...fontFamily.sans]
+  			sans: ["var(--font-sans)", ...fontFamily.sans],
+  			mono: ["IBM Plex Mono", ...fontFamily.mono]
   		},
+  		// Every rounded-* and the low shadows resolve here, so components can't drift apart
   		borderRadius: {
+  			DEFAULT: "var(--radius)",
+  			sm: "var(--radius)",
+  			md: "var(--radius)",
   			lg: "var(--radius)",
-  			md: "calc(var(--radius) - 2px)",
-  			sm: "calc(var(--radius) - 4px)"
+  			xl: "var(--radius)",
+  			"2xl": "var(--radius)",
+  			"3xl": "var(--radius)"
   		},
+  		boxShadow: { xs: "none", sm: "none", DEFAULT: "none", md: "none" },
   		colors: {
   			background: "hsl(var(--background))",
+  			positive: "hsl(var(--positive))",
+  			negative: "hsl(var(--negative))",
   			foreground: "hsl(var(--foreground))",
   			card: {
   				DEFAULT: "hsl(var(--card))",

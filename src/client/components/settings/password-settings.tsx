@@ -95,7 +95,7 @@ export default function PasswordSettings({ passwordExists, ...props }: PasswordS
             </div>
             {newPassword && (
               <div>
-                <div className="mb-4 mt-3 h-1 w-full overflow-hidden rounded-full bg-border" role="progressbar" aria-valuenow={strengthScore} aria-valuemin={0}
+                <div className="mb-4 mt-3 h-1 w-full overflow-hidden rounded bg-border" role="progressbar" aria-valuenow={strengthScore} aria-valuemin={0}
                   aria-valuemax={4} aria-label={settingsT("password_strength")}
                 >
                   <div
@@ -111,11 +111,11 @@ export default function PasswordSettings({ passwordExists, ...props }: PasswordS
                     {strength.map((req, index) => (
                       <li key={index} className="flex items-center gap-2">
                         {req.met ? (
-                          <Check size={16} className="text-emerald-500" aria-hidden="true" />
+                          <Check size={16} className="text-positive" aria-hidden="true" />
                         ) : (
-                          <X size={16} className="text-muted-foreground/80 text-red-500" aria-hidden="true" />
+                          <X size={16} className="text-muted-foreground/80 text-negative" aria-hidden="true" />
                         )}
-                        <span className={`text-xs ${req.met ? "text-emerald-600" : "text-muted-foreground"}`}>
+                        <span className={`text-xs ${req.met ? "text-positive" : "text-muted-foreground"}`}>
                           {t(req.text)}
                           <span className="sr-only">
                             {req.met ? settingsT("requirement_met") : settingsT("requirement_not_met")}
@@ -126,11 +126,11 @@ export default function PasswordSettings({ passwordExists, ...props }: PasswordS
                     {/* passwords match */}
                     <li className="flex items-center gap-2">
                       {passwordsMatch ? (
-                        <Check size={16} className="text-emerald-500" aria-hidden="true" />
+                        <Check size={16} className="text-positive" aria-hidden="true" />
                       ) : (
-                        <X size={16} className="text-muted-foreground/80 text-red-500" aria-hidden="true" />
+                        <X size={16} className="text-muted-foreground/80 text-negative" aria-hidden="true" />
                       )}
-                      <span className={`text-xs ${passwordsMatch ? "text-emerald-600" : "text-muted-foreground"}`}>{settingsT("passwords_match")}</span>
+                      <span className={`text-xs ${passwordsMatch ? "text-positive" : "text-muted-foreground"}`}>{settingsT("passwords_match")}</span>
                     </li>
                   </>
                 </ul>

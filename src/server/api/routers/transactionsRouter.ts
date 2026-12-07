@@ -8,8 +8,9 @@ import db from "@/server/db";
 import { type NewTransaction, transactions } from "@/server/db/transaction";
 import {  wallets } from "@/server/db/wallet";
 import { categories } from "@/server/db/category";
-import { type NewTransfer, transfers } from "@/server/db/transfer";
-import { convertExact, saveRate } from "../services/rates";
+import { transfers } from "@/server/db/transfer";
+import { convertExact } from "../services/rates";
+import { createTransaction } from "../services/createTransaction";
 import { HTTPException } from "hono/http-exception";
 import { incrementDigest, incrementDigestForTransfer, lockLedger } from "../services/digest";
 
@@ -149,84 +150,10 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
   const { user } = await getUserData(c);
   const { walletId, toWalletId, amount, transaction_date, description, categoryId, type } = c.req.valid("json");
 
+  const input = { walletId, toWalletId, amount: String(amount), transaction_date, description, categoryId, type };
   const transactionData = await db.transaction(async (tx) => {
     await lockLedger(tx, user.id);
-
-    const wallet = await tx.query.wallets.findFirst({
-      where: and(
-        eq(wallets.id, walletId),
-        eq(wallets.userId, user.id),
-      ),
-    });
-
-    if (!wallet || wallet.archivedAt) {
-      throw new HTTPException(404, { message: "We couldn't find that wallet." });
-    }
-
-    if (type !== "transfer" && categoryId) {
-      const cat = await tx.query.categories.findFirst({
-        where: and(eq(categories.id, categoryId), eq(categories.createdBy, user.id)),
-      });
-      if (!cat) throw new HTTPException(400, { message: "Invalid category" });
-      if (cat.type !== type) throw new HTTPException(400, { message: `Category type mismatch: expected ${type}` });
-    } else if (type !== "transfer" && !categoryId) {
-      throw new HTTPException(400, { message: "Category required" });
-    }
-
-    const transactionValues = {
-      userId: user.id,
-      walletId,
-      amount: String(amount),
-      transaction_date,
-      description,
-      type,
-      ...(categoryId ? { categoryId } : { categoryId: null }),
-    };
-    const transaction = await tx.insert(transactions).values(transactionValues).returning().execute().then((res) => res[0]);
-  
-    if (!transaction) {
-      throw new HTTPException(500, { message: "We couldn't save your transaction. Please try again." });
-    }
-
-
-    if (type !== "transfer") {
-      await saveRate(tx, transaction.id, wallet.currency, user.currency ?? "USD");
-      await incrementDigest(tx, { id: transaction.id, walletId, userId: user.id, amount, type, transaction_date }, 1);
-      return transaction;
-    }
-    
-    if (!toWalletId) {
-      throw new HTTPException(400, { message: "Select a destination wallet to create a transfer." });
-    }
-
-    const destinationWallet = await tx.query.wallets.findFirst({
-      where: and(
-        eq(wallets.id, toWalletId),
-        eq(wallets.userId, user.id),
-      ),
-    });
-
-    if (!wallet?.currency || !destinationWallet?.currency || destinationWallet.archivedAt) {
-      throw new HTTPException(404, { message: "We couldn't find one of the wallets needed for this transfer." });
-    }
-
-    const transfer: NewTransfer = {
-      userId: user.id,
-      transactionId: transaction.id,
-      fromWalletId: walletId,
-      toWalletId: toWalletId,
-      amountSent: String(amount),
-      amountReceived: String(amount),
-      exchangeRate: "1",
-    }
-    const rate = await saveRate(tx, transaction.id, wallet.currency, destinationWallet.currency);
-    transfer.exchangeRate = String(rate);
-    transfer.amountReceived = await convertExact(tx, transfer.amountSent, transfer.exchangeRate);
-
-    await tx.insert(transfers).values(transfer).execute();
-    await incrementDigestForTransfer(tx, transfer, user.id, transaction_date, 1);
-
-    return transaction;
+    return createTransaction(tx, user, input);
   });
   return c.json(transactionData);
 });

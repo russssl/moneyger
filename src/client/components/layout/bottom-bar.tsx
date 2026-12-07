@@ -1,9 +1,5 @@
-
-import * as React from "react"
 import { Link } from "@tanstack/react-router"
-
-import { Home, PiggyBank, ChartLine, Settings, Menu, ReceiptText } from "lucide-react"
-import { BottomBarActionButton } from "./bottom-bar-action-button"
+import { ChartLine, Home, Menu, PiggyBank, ReceiptText, Repeat, Settings } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   DropdownMenu,
@@ -11,54 +7,59 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/client/components/ui/dropdown-menu"
+import { BottomBarActionButton } from "./bottom-bar-action-button"
+
+// The current page is marked by a rule along the top edge
+const itemStyle = "flex h-full flex-col items-center justify-center gap-1 border-t-2 border-transparent text-[11px] text-muted-foreground"
+const active = { className: "!border-foreground !text-foreground" }
 
 export function BottomBar({ updateList }: { updateList: () => void }) {
   const { t } = useTranslation("navbar")
   const { t: tBreadcrumbs } = useTranslation("breadcrumbs")
-  const itemStyle = "flex flex-col items-center justify-center py-1.5 text-muted-foreground hover:text-foreground active:text-foreground transition-colors duration-200"
+  const links = [
+    { to: "/dashboard", icon: Home, label: tBreadcrumbs("home") },
+    { to: "/transactions", icon: ReceiptText, label: tBreadcrumbs("transactions") },
+    { to: "/stats", icon: ChartLine, label: t("stats_short") },
+  ]
+  const more = [
+    { to: "/recurring", icon: Repeat, label: tBreadcrumbs("recurring") },
+    { to: "/savings", icon: PiggyBank, label: tBreadcrumbs("savings") },
+    { to: "/settings", icon: Settings, label: t("settings") },
+  ]
+  const link = ({ to, icon: Icon, label }: (typeof links)[number]) => (
+    <Link key={to} to={to} className={itemStyle} activeProps={active}>
+      <Icon className="h-5 w-5" />
+      {label}
+    </Link>
+  )
+
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-background md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-50 border-t bg-background md:hidden">
       <div className="safe-area-bottom">
-        <div className="h-16 border-t relative">
-          <div className="grid h-full grid-cols-[1fr,1fr,auto,1fr,1fr] items-center px-1">
-            <Link to="/dashboard" className={itemStyle} activeProps={{ className: "!text-foreground" }}>
-              <Home className="h-5 w-5" />
-              <span className="text-[10px] mt-0.5 font-medium">Home</span>
-            </Link>
-            <Link to="/savings" className={itemStyle} activeProps={{ className: "!text-foreground" }}>
-              <PiggyBank className="h-5 w-5" />
-              <span className="text-[10px] mt-0.5 font-medium">Savings</span>
-            </Link>
-            <div className="relative flex justify-center items-center mx-4 -mt-[50%]">
-              <BottomBarActionButton updateList={updateList}/>
-            </div>
-            <Link to="/stats" className={itemStyle} activeProps={{ className: "!text-foreground" }}>
-              <ChartLine className="h-5 w-5" />
-              <span className="text-[10px] mt-0.5 font-medium">Stats</span>
-            </Link>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button type="button" className={itemStyle}>
-                  <Menu className="h-5 w-5" />
-                  <span className="text-[10px] mt-0.5 font-medium">More</span>
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="end" className="mb-2">
-                <DropdownMenuItem asChild>
-                  <Link to="/transactions">
-                    <ReceiptText className="h-5 w-5" />
-                    {tBreadcrumbs("transactions")}
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link to="/settings" search={{ category: "categories" }}>
-                    <Settings className="h-5 w-5" />
-                    {t("settings")}
-                  </Link>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+        <div className="grid h-16 grid-cols-5">
+          {links.slice(0, 2).map(link)}
+          <div className="grid place-items-center">
+            <BottomBarActionButton updateList={updateList} />
           </div>
+          {links.slice(2).map(link)}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className={itemStyle}>
+                <Menu className="h-5 w-5" />
+                {t("more")}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="end" className="mb-2 w-48">
+              {more.map(({ to, icon: Icon, label }) => (
+                <DropdownMenuItem key={to} asChild>
+                  <Link to={to} className="gap-3 py-2.5">
+                    <Icon className="h-4 w-4" />
+                    {label}
+                  </Link>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </nav>

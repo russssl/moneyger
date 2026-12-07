@@ -19,10 +19,9 @@ import { Progress } from "@/client/components/ui/progress"
 import { Skeleton } from "@/client/components/ui/skeleton"
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/client/components/ui/chart"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/client/components/ui/tooltip"
-import {
-  Wallet as WalletIcon, RotateCcw, TrendingUp, TrendingDown, PiggyBank, Target, Activity, Clock, Shield, Wallet2, Tag, BarChart3, Coins, LayoutDashboard, ArrowLeftRight, Receipt, HandCoins, Layers, Brain, Flame, Timer, Scale, Zap, Hourglass, CalendarDays, HeartPulse
-  , CircleHelp } from "lucide-react"
+import { RotateCcw, TrendingUp, PiggyBank, Target, Activity, Shield, LayoutDashboard, Receipt, HandCoins, Layers, Brain, CircleHelp } from "lucide-react"
 import { DateRangePicker } from "@/client/components/ui/date-range-picker"
+import FlowChart from "@/client/components/stats/flow-chart"
 import NetWorthChart from "@/client/components/stats/net-worth-chart"
 import IncomeExpenseChart from "@/client/components/stats/income-expense-chart"
 import SpendingCategoryChart from "@/client/components/stats/spending-category-chart"
@@ -41,12 +40,12 @@ function CardHelp({ text }: { text: string }) {
           <button
             type="button"
             aria-label="Info"
-            className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded-full border bg-background text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-muted/40 dark:border-muted-foreground/20 transition-colors shrink-0 shadow-sm"
+            className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded border bg-background text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-muted/40 dark:border-muted-foreground/20 transition-colors shrink-0"
           >
             <CircleHelp className="h-3 w-3" />
           </button>
         </TooltipTrigger>
-        <TooltipContent side="top" className="max-w-[300px] whitespace-normal text-xs leading-relaxed bg-popover text-popover-foreground border shadow-md">
+        <TooltipContent side="top" className="max-w-[300px] whitespace-normal text-xs leading-relaxed bg-popover text-popover-foreground border">
           {text}
         </TooltipContent>
       </Tooltip>
@@ -119,13 +118,13 @@ function StatsPage() {
       <div className="min-h-screen bg-background">
         <PagesHeader />
         <PageContainer>
-          <PageHeading title={t("statistics")} description={t("statistics_description")} />
+          <PageHeading title={t("statistics")} />
 
           <div className="space-y-2">
             <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
               <div className="inline-flex w-fit items-center gap-0.5 rounded-lg bg-muted p-1">
                 {(["day", "week", "month"] as const).map((p) => (
-                  <button key={p} onClick={() => setPeriod(p)} aria-pressed={period === p} className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${period === p ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                  <button key={p} onClick={() => setPeriod(p)} aria-pressed={period === p} className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${period === p ? "bg-background text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
                     {p === "day" ? t("daily") : p === "week" ? t("weekly") : t("monthly")}
                   </button>
                 ))}
@@ -165,10 +164,9 @@ function StatsPage() {
 
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as TabValue)} className="space-y-4">
             <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
-              <TabsList className="inline-flex h-auto p-1 gap-1 bg-muted/60 rounded-xl w-max min-w-full sm:min-w-0">
+              <TabsList className="w-max min-w-full sm:min-w-0">
                 {TAB_META.map((tab) => (
-                  <TabsTrigger key={tab.value} value={tab.value} className="gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-2 data-[state=active]:bg-background data-[state=active]:shadow-sm rounded-lg text-xs sm:text-sm whitespace-nowrap">
-                    <tab.icon className="h-3.5 w-3.5 shrink-0" />
+                  <TabsTrigger key={tab.value} value={tab.value}>
                     <span className="hidden sm:inline">{tab.label}</span>
                     <span className="sm:hidden">{tab.label.split(" ")[0]}</span>
                   </TabsTrigger>
@@ -206,9 +204,7 @@ function StatsPage() {
   )
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Overview Tab – KPIs + 4 core charts
-// ──────────────────────────────────────────────────────────────────────────────
+// Overview Tab
 function OverviewTab({ period, walletId, fromDate, toDate, wallets: _wallets }: { period: string; walletId: string; fromDate: Date | null; toDate: Date | null; wallets?: Wallet[] | null }) {
   const { t } = useTranslation("finances")
   const qFrom = fromDate?.toISOString() ?? "all"
@@ -220,29 +216,22 @@ function OverviewTab({ period, walletId, fromDate, toDate, wallets: _wallets }: 
 
   return (
     <div className="space-y-4 md:space-y-6">
-      <section>
-        <h2 className="text-xs font-semibold tracking-widest uppercase text-muted-foreground mb-3 flex items-center gap-2"><Coins className="h-4 w-4" /> {t("stats.overview.global_snapshot")} <CardHelp text={t("stats.help.global_snapshot")} /></h2>
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
-          {[
-            { label: t("stats.overview.net_worth"), value: snapshot ? fmt(snapshot.totalNetWorth) : "—", sub: t("stats.overview.savings_rate_sub", { rate: snapshot?.savingsRate ?? 0 }), icon: Wallet2, accent: "text-primary" },
-            { label: t("stats.overview.total_income"), value: snapshot ? fmt(snapshot.totalIncome) : "—", sub: t("stats.overview.selected_period"), icon: TrendingUp, accent: "text-emerald-600" },
-            { label: t("stats.overview.total_expenses"), value: snapshot ? fmt(snapshot.totalExpense) : "—", sub: t("stats.overview.selected_period"), icon: TrendingDown, accent: "text-red-500" },
-            { label: t("stats.overview.net_flow"), value: snapshot ? fmt(snapshot.netFlow) : "—", sub: snapshot ? (snapshot.netFlow >= 0 ? t("stats.overview.positive") : t("stats.overview.negative")) : "", icon: Activity, accent: snapshot?.netFlow >= 0 ? "text-emerald-600" : "text-red-500" },
-            { label: t("stats.overview.savings_rate"), value: snapshot ? `${snapshot.savingsRate}%` : "—", sub: t("stats.overview.net_income_ratio"), icon: PiggyBank, accent: "text-violet-600" },
-          ].map((s) => (
-            <Card key={s.label} className="overflow-hidden hover:shadow-md transition-shadow">
-              <CardContent className="p-3 sm:p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{s.label}</p>
-                  <div className={`h-7 w-7 rounded-md bg-muted flex items-center justify-center ${s.accent}`}><s.icon className="h-3.5 w-3.5" /></div>
-                </div>
-                <p className="text-base sm:text-lg font-semibold tracking-tight">{s.value}</p>
-                <p className="text-xs text-muted-foreground truncate">{s.sub}</p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y py-4 lg:grid-cols-5">
+        {[
+          { label: t("stats.overview.net_worth"), value: snapshot ? fmt(snapshot.totalNetWorth) : "—" },
+          { label: t("stats.overview.total_income"), value: snapshot ? fmt(snapshot.totalIncome) : "—" },
+          { label: t("stats.overview.total_expenses"), value: snapshot ? fmt(snapshot.totalExpense) : "—" },
+          { label: t("stats.overview.net_flow"), value: snapshot ? fmt(snapshot.netFlow) : "—" },
+          { label: t("stats.overview.savings_rate"), value: snapshot ? `${snapshot.savingsRate}%` : "—" },
+        ].map((figure) => (
+          <div key={figure.label}>
+            <dt className="text-sm text-muted-foreground">{figure.label}</dt>
+            <dd className="mt-1 font-mono text-xl font-medium">{figure.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <FlowChart from={fromDate ?? undefined} to={toDate ?? undefined} walletId={walletId === "all" ? undefined : walletId} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6">
         <div className="lg:col-span-6"><NetWorthChart /></div>
@@ -251,26 +240,11 @@ function OverviewTab({ period, walletId, fromDate, toDate, wallets: _wallets }: 
         <div className="lg:col-span-6"><SpendingCategoryChart startDate={fromDate} endDate={toDate} walletId={walletId === "all" ? null : walletId} /></div>
       </div>
 
-      {snapshot && (
-        <Card className="border-primary/10 bg-primary/[0.02]">
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Scale className="h-4 w-4" /> {t("stats.overview.flow_breakdown")} <CardHelp text={t("stats.help.flow_breakdown")} /></CardTitle></CardHeader>
-          <CardContent className="space-y-2">
-            <div className="flex justify-between text-sm"><span className="text-muted-foreground">{t("stats.overview.income_label")}</span><span className="font-mono font-medium text-emerald-600">{fmt(snapshot.totalIncome)}</span></div>
-            <div className="flex justify-between text-sm"><span className="text-muted-foreground">{t("stats.overview.expenses_label")}</span><span className="font-mono font-medium text-red-500">{fmt(snapshot.totalExpense)}</span></div>
-            <Separator />
-            <div className="flex justify-between text-sm font-medium"><span>{t("stats.overview.net_label")}</span><span className={`font-mono ${snapshot.netFlow >= 0 ? "text-emerald-600" : "text-red-500"}`}>{fmt(snapshot.netFlow)}</span></div>
-            <Progress value={Math.max(0, Math.min(100, snapshot.savingsRate))} className="h-1.5 mt-2" />
-            <p className="text-xs text-muted-foreground">{t("stats.overview.percent_saved", { rate: snapshot.savingsRate })}</p>
-          </CardContent>
-        </Card>
-      )}
     </div>
   )
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Trends Tab – Time momentum, savings rate, burn, counts
-// ──────────────────────────────────────────────────────────────────────────────
+// Trends Tab
 function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; walletId: string; fromDate: Date | null; toDate: Date | null }) {
   const { t } = useTranslation("finances")
   const query = { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined, period }
@@ -335,57 +309,28 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
 
   return (
     <div className="space-y-4 md:space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card className="hover:shadow-md transition-shadow">
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground uppercase tracking-wide flex items-center gap-1.5"><TrendingUp className="h-3 w-3" /> {t("stats.trends.mom_change")}</p>
-            <p className={`text-2xl font-semibold mt-1 ${timeOverview?.mom >= 0 ? "text-emerald-600" : "text-red-500"}`}>{timeOverview?.mom != null ? `${timeOverview.mom > 0 ? "+" : ""}${timeOverview.mom}%` : t("stats.trends.not_enough_data")}</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Card>
+          <CardContent className="pt-3">
+            <p className="text-xs text-muted-foreground flex items-center gap-1.5">{t("stats.trends.mom_change")}</p>
+            <p className={`text-2xl font-semibold mt-1 ${timeOverview?.mom >= 0 ? "text-positive" : "text-negative"}`}>{timeOverview?.mom != null ? `${timeOverview.mom > 0 ? "+" : ""}${timeOverview.mom}%` : t("stats.trends.not_enough_data")}</p>
             <p className="text-xs text-muted-foreground mt-1 truncate">{timeOverview ? `${fmt(timeOverview.previousNet)} → ${fmt(timeOverview.currentNet)}` : t("stats.trends.mom_desc")}</p>
             <Progress value={timeOverview ? Math.min(100, Math.abs(timeOverview.mom)) : 0} className="h-1 mt-3" />
           </CardContent>
         </Card>
-        <Card className="hover:shadow-md transition-shadow">
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground uppercase tracking-wide flex items-center gap-1.5"><CalendarDays className="h-3 w-3" /> {t("stats.trends.yoy_change")}</p>
-            <p className={`text-2xl font-semibold mt-1 ${timeOverview?.yoy >= 0 ? "text-emerald-600" : "text-red-500"}`}>{timeOverview?.yoy != null ? `${timeOverview.yoy > 0 ? "+" : ""}${timeOverview.yoy}%` : t("stats.trends.not_enough_data")}</p>
+        <Card>
+          <CardContent className="pt-3">
+            <p className="text-xs text-muted-foreground flex items-center gap-1.5">{t("stats.trends.yoy_change")}</p>
+            <p className={`text-2xl font-semibold mt-1 ${timeOverview?.yoy >= 0 ? "text-positive" : "text-negative"}`}>{timeOverview?.yoy != null ? `${timeOverview.yoy > 0 ? "+" : ""}${timeOverview.yoy}%` : t("stats.trends.not_enough_data")}</p>
             <p className="text-xs text-muted-foreground mt-1 truncate">{timeOverview ? `${fmt(timeOverview.yoyNet)} → ${fmt(timeOverview.currentNet)}` : t("stats.trends.yoy_desc")}</p>
             <Progress value={timeOverview ? Math.min(100, Math.abs(timeOverview.yoy)) : 0} className="h-1 mt-3" />
           </CardContent>
         </Card>
-        <Card className="hover:shadow-md transition-shadow">
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground uppercase tracking-wide flex items-center gap-1.5"><Activity className="h-3 w-3" /> {t("stats.trends.periods")} <CardHelp text={t("stats.help.periods")} /></p>
-            <p className="text-2xl font-semibold mt-1">{timeOverview?.summaries?.length ?? 0}</p>
-            <p className="text-xs text-muted-foreground mt-1">{period} • {timeOverview?.summaries?.length ?? 0} {t("stats.trends.periods").toLowerCase()} • {cashflow ? t("stats.trends.burn", { amount: fmt(cashflow.burnRate) }) : "—"} • {t("stats.trends.runway", { value: cashflow?.runwayMonths ?? "∞" })}</p>
-            <div className="flex gap-1.5 mt-3 flex-wrap">
-              <Badge variant={cashflow?.avgNet >= 0 ? "secondary" : "destructive"} className="text-[11px]">{cashflow?.avgNet >= 0 ? t("stats.trends.surplus") : t("stats.trends.deficit")}</Badge>
-              <Badge variant="outline" className="text-[11px]">{t("stats.trends.positive_ratio", { positive: cashflow?.cycles.positiveMonths ?? 0, total: cashflow?.cycles.total ?? 0 })}</Badge>
-            </div>
-          </CardContent>
-        </Card>
       </div>
 
-      {/* MoM vs YoY bar */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><BarChart3 className="h-4 w-4" /> {t("stats.trends.mom_yoy_momentum")} <CardHelp text={t("stats.help.mom_yoy_momentum")} /></CardTitle><CardDescription>{t("stats.trends.net_flow_comparison")}</CardDescription></CardHeader>
-          <CardContent>
-            {!timeOverview ? <Skeleton className="h-56 w-full" /> : (
-              <ChartContainer config={{ mom: { label: "MoM %", color: "hsl(var(--chart-1))" }, yoy: { label: "YoY %", color: "hsl(var(--chart-2))" } }} className="h-56 w-full">
-                <BarChart data={[{ name: "Growth", mom: timeOverview.mom, yoy: timeOverview.yoy }]} barCategoryGap="30%">
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                  <XAxis dataKey="name" tickLine={false} axisLine={false} />
-                  <YAxis tickLine={false} axisLine={false} tickFormatter={(v) => `${v}%`} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="mom" fill="var(--color-mom)" radius={[8, 8, 0, 0]} />
-                  <Bar dataKey="yoy" fill="var(--color-yoy)" radius={[8, 8, 0, 0]} />
-                </BarChart>
-              </ChartContainer>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><PiggyBank className="h-4 w-4" /> {t("stats.trends.savings_rate_over_time")} <CardHelp text={t("stats.help.savings_rate")} /></CardTitle><CardDescription>{period === "day" ? "7-day rolling • last 30 days" : t("stats.trends.net_income_per_period", { period })}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.trends.savings_rate_over_time")}</CardTitle><CardDescription>{period === "day" ? "7-day rolling • last 30 days" : t("stats.trends.net_income_per_period", { period })}</CardDescription></CardHeader>
           <CardContent>
             {!timeOverview ? <Skeleton className="h-56 w-full" /> : period === "day" ? (
               <div className="flex flex-col items-center justify-center py-8 text-center gap-3">
@@ -408,7 +353,7 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
       </div>
 
       <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><ArrowLeftRight className="h-4 w-4" /> {t("stats.trends.net_flow_per_period")} <CardHelp text={t("stats.help.net_flow")} /></CardTitle><CardDescription>{period === "day" ? "Last 30 days" : t("stats.trends.surplus_deficit_desc")}</CardDescription></CardHeader>
+        <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.trends.net_flow_per_period")}</CardTitle>{period === "day" && <CardDescription>Last 30 days</CardDescription>}</CardHeader>
         <CardContent>
           {!timeOverview ? <Skeleton className="h-64 w-full" /> : netFlowSeries.length === 0 ? <p className="text-sm text-muted-foreground py-8 text-center">{t("stats.trends.no_data")}</p> : (
             <ChartContainer config={{ net: { label: "Net", color: "hsl(var(--chart-1))" } }} className="h-64 w-full">
@@ -430,7 +375,7 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Activity className="h-4 w-4" /> {t("stats.trends.transactions_per_period")} <CardHelp text={t("stats.help.transactions_per_period")} /></CardTitle><CardDescription>{period === "day" ? "Last 30 days" : t("stats.trends.volume_trend")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.trends.transactions_per_period")}</CardTitle>{period === "day" && <CardDescription>Last 30 days</CardDescription>}</CardHeader>
           <CardContent>
             {!timeOverview ? <Skeleton className="h-56 w-full" /> : countSeries.length === 0 ? <p className="text-sm text-muted-foreground py-8 text-center">{t("stats.trends.no_data")}</p> : (
               <ChartContainer config={{ count: { label: "Count", color: "hsl(var(--chart-4))" } }} className="h-56 w-full">
@@ -446,18 +391,18 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Timer className="h-4 w-4" /> {t("stats.trends.burn_and_runway")} <CardHelp text={t("stats.help.burn_and_runway")} /></CardTitle><CardDescription>{t("stats.trends.based_on_last_period")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.trends.burn_and_runway")} <CardHelp text={t("stats.help.burn_and_runway")} /></CardTitle></CardHeader>
           <CardContent className="space-y-4">
             {!cashflow ? <Skeleton className="h-40 w-full" /> : (
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="border rounded-lg p-3">
-                    <p className="text-xs text-muted-foreground flex items-center gap-1"><Flame className="h-3 w-3" /> {t("stats.trends.burn_rate")}</p>
+                    <p className="text-xs text-muted-foreground flex items-center gap-1">{t("stats.trends.burn_rate")}</p>
                     <p className="text-lg font-semibold font-mono">{fmt2(cashflow.burnRate)}/mo</p>
                     <p className="text-xs text-muted-foreground">{t("stats.trends.avg_monthly_expense")}</p>
                   </div>
                   <div className="border rounded-lg p-3">
-                    <p className="text-xs text-muted-foreground flex items-center gap-1"><Hourglass className="h-3 w-3" /> {t("stats.trends.runway_label")}</p>
+                    <p className="text-xs text-muted-foreground flex items-center gap-1">{t("stats.trends.runway_label")}</p>
                     <p className="text-lg font-semibold">{cashflow.runwayMonths ?? "∞"} <span className="text-xs font-normal text-muted-foreground">{t("stats.trends.months")}</span></p>
                     <p className="text-xs text-muted-foreground">{fmt2(cashflow.currentNetWorth)} {t("stats.trends.current")}</p>
                   </div>
@@ -467,8 +412,8 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
                   <Progress value={cashflow.cycles.positiveRatio} className="h-2" />
                 </div>
                 <div className="flex gap-2">
-                  <div className="flex items-center gap-2 text-xs"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> {cashflow.cycles.positiveMonths} {t("stats.trends.positive_label")}</div>
-                  <div className="flex items-center gap-2 text-xs"><span className="h-2.5 w-2.5 rounded-sm bg-red-500" /> {cashflow.cycles.negativeMonths} {t("stats.trends.negative_label")}</div>
+                  <div className="flex items-center gap-2 text-xs"><span className="h-2.5 w-2.5 rounded-sm bg-positive" /> {cashflow.cycles.positiveMonths} {t("stats.trends.positive_label")}</div>
+                  <div className="flex items-center gap-2 text-xs"><span className="h-2.5 w-2.5 rounded-sm bg-negative" /> {cashflow.cycles.negativeMonths} {t("stats.trends.negative_label")}</div>
                 </div>
               </>
             )}
@@ -479,9 +424,7 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
   )
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Spending Tab – categories, volatility, spikes, distribution
-// ──────────────────────────────────────────────────────────────────────────────
+// Spending Tab
 function SpendingTab({ period: _period, walletId, fromDate, toDate }: { period: string; walletId: string; fromDate: Date | null; toDate: Date | null }) {
   const { t } = useTranslation("finances")
   const qFrom = fromDate?.toISOString() ?? "all"
@@ -501,7 +444,7 @@ function SpendingTab({ period: _period, walletId, fromDate, toDate }: { period: 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6">
         <div className="lg:col-span-6"><SpendingCategoryChart startDate={fromDate} endDate={toDate} walletId={walletId === "all" ? null : walletId} /></div>
         <Card className="lg:col-span-6">
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Tag className="h-4 w-4" /> {t("stats.spending.top_spending_bar")} <CardHelp text={t("stats.help.top_spending")} /></CardTitle><CardDescription>{t("stats.spending.share_of_total")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.spending.top_spending_bar")}</CardTitle></CardHeader>
           <CardContent>
             {!categoryOverview ? <Skeleton className="h-64 w-full" /> : (
               <ChartContainer config={{ total: { label: "Spent", color: "hsl(var(--chart-5))" } }} className="h-64 w-full">
@@ -520,7 +463,7 @@ function SpendingTab({ period: _period, walletId, fromDate, toDate }: { period: 
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><TrendingUp className="h-4 w-4" /> {t("stats.spending.fastest_growing")} <CardHelp text={t("stats.help.fastest_growing")} /></CardTitle><CardDescription>{t("stats.spending.last_30_vs_prev")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.spending.fastest_growing")}</CardTitle><CardDescription>{t("stats.spending.last_30_vs_prev")}</CardDescription></CardHeader>
           <CardContent>
             {!categoryOverview ? <Skeleton className="h-56 w-full" /> : (categoryOverview.fastestGrowing?.length ? (
               <ChartContainer config={{ growth: { label: "Growth %", color: "hsl(var(--chart-2))" } }} className="h-56 w-full">
@@ -540,7 +483,7 @@ function SpendingTab({ period: _period, walletId, fromDate, toDate }: { period: 
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Activity className="h-4 w-4" /> {t("stats.spending.most_volatile")} <CardHelp text={t("stats.help.most_volatile")} /></CardTitle><CardDescription>{t("stats.spending.cv_desc")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.spending.most_volatile")} <CardHelp text={t("stats.help.most_volatile")} /></CardTitle><CardDescription>{t("stats.spending.cv_desc")}</CardDescription></CardHeader>
           <CardContent>
             {!categoryOverview ? <Skeleton className="h-56 w-full" /> : (
               <ChartContainer config={{ cv: { label: "CV %", color: "hsl(var(--chart-4))" } }} className="h-56 w-full">
@@ -559,7 +502,7 @@ function SpendingTab({ period: _period, walletId, fromDate, toDate }: { period: 
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card className="lg:col-span-2">
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Receipt className="h-4 w-4" /> {t("stats.spending.averages_distribution")} <CardHelp text={t("stats.help.spending_avg")} /></CardTitle></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.spending.averages_distribution")}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             {!spending ? <Skeleton className="h-40 w-full" /> : (
               <>
@@ -592,7 +535,7 @@ function SpendingTab({ period: _period, walletId, fromDate, toDate }: { period: 
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Zap className="h-4 w-4" /> {t("stats.spending.spikes_irregular")} <CardHelp text={t("stats.help.spikes")} /></CardTitle><CardDescription>{t("stats.spending.spikes_threshold", { threshold: spending ? fmt2(spending.mean + 2 * spending.std) : "—" })}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.spending.spikes_irregular")} <CardHelp text={t("stats.help.spikes")} /></CardTitle><CardDescription>{t("stats.spending.spikes_threshold", { threshold: spending ? fmt2(spending.mean + 2 * spending.std) : "—" })}</CardDescription></CardHeader>
           <CardContent>
             {!spending ? <Skeleton className="h-40 w-full" /> : spending.spikes?.length ? (
               <>
@@ -646,7 +589,7 @@ function IncomeFlowTab({ period, walletId, fromDate, toDate }: { period: string;
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><HandCoins className="h-4 w-4" /> {t("stats.income_flow.income_overview")} <CardHelp text={t("stats.help.income_overview")} /></CardTitle></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.income_flow.income_overview")}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             {!income ? <Skeleton className="h-36 w-full" /> : (
               <>
@@ -655,20 +598,16 @@ function IncomeFlowTab({ period, walletId, fromDate, toDate }: { period: string;
                   <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("stats.income_flow.avg")}</p><p className="font-mono font-semibold">{fmt(income.avg)}</p><p className="text-xs text-muted-foreground">{t("stats.income_flow.between", { days: income.frequency })}</p></div>
                 </div>
                 <div className="border rounded-lg p-3 bg-muted/20">
-                  <p className="text-xs font-medium flex items-center gap-1.5"><Shield className="h-3 w-3" /> {t("stats.income_flow.stability", { score: income.stabilityScore })}</p>
+                  <p className="text-xs font-medium flex items-center gap-1.5">{t("stats.income_flow.stability", { score: income.stabilityScore })}</p>
                   <Progress value={income.stabilityScore} className="h-1.5 mt-2" />
                   <p className="text-xs text-muted-foreground mt-1">{t("stats.income_flow.cv_std", { cv: income.cv, std: fmt2(income.std) })}</p>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <Badge variant={income.salaryDetected ? "default" : "secondary"} className="text-xs">{income.salaryDetected ? t("stats.income_flow.salary_detected") : t("stats.income_flow.no_salary_pattern")}</Badge>
-                  {income.salaryPattern?.length ? <Badge variant="outline" className="text-xs">{t("stats.income_flow.days_label", { days: income.salaryPattern.join(", ") })}</Badge> : null}
                 </div>
               </>
             )}
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><TrendingUp className="h-4 w-4" /> {t("stats.income_flow.irregular_income")} <CardHelp text={t("stats.help.irregular_income")} /></CardTitle><CardDescription>{t("stats.income_flow.irregular_threshold")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.income_flow.irregular_income")}</CardTitle><CardDescription>{t("stats.income_flow.irregular_threshold")}</CardDescription></CardHeader>
           <CardContent>
             {!income ? <Skeleton className="h-36 w-full" /> : income.irregular?.length ? (
               <div className="space-y-2">
@@ -690,12 +629,12 @@ function IncomeFlowTab({ period, walletId, fromDate, toDate }: { period: string;
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Activity className="h-4 w-4" /> {t("stats.income_flow.cash_flow_health")} <CardHelp text={t("stats.help.cash_flow_health")} /></CardTitle></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.income_flow.cash_flow_health")}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             {!cashflow ? <Skeleton className="h-36 w-full" /> : (
               <>
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="border rounded-md p-2"><p className="text-muted-foreground">{t("stats.income_flow.avg_net")}</p><p className={`font-mono font-semibold ${cashflow.avgNet >= 0 ? "text-emerald-600" : "text-red-500"}`}>{fmt(cashflow.avgNet)}</p></div>
+                  <div className="border rounded-md p-2"><p className="text-muted-foreground">{t("stats.income_flow.avg_net")}</p><p className={`font-mono font-semibold ${cashflow.avgNet >= 0 ? "text-positive" : "text-negative"}`}>{fmt(cashflow.avgNet)}</p></div>
                   <div className="border rounded-md p-2"><p className="text-muted-foreground">{t("stats.income_flow.current_net_worth")}</p><p className="font-mono font-semibold">{fmt(cashflow.currentNetWorth)}</p></div>
                 </div>
                 <ChartContainer config={{ net: { label: "Net", color: "hsl(var(--chart-1))" } }} className="h-32 w-full">
@@ -720,7 +659,7 @@ function IncomeFlowTab({ period, walletId, fromDate, toDate }: { period: string;
 
       {cashflow?.netFlow && (
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><ArrowLeftRight className="h-4 w-4" /> {t("stats.income_flow.cumulative_trajectory")} <CardHelp text={t("stats.help.cumulative")} /></CardTitle><CardDescription>{t("stats.income_flow.running_sum")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.income_flow.cumulative_trajectory")}</CardTitle><CardDescription>{t("stats.income_flow.running_sum")}</CardDescription></CardHeader>
           <CardContent>
             <ChartContainer config={{ cum: { label: "Cumulative", color: "hsl(var(--chart-1))" } }} className="h-56 w-full">
               <AreaChart data={(() => { let acc = 0; return (cashflow.netFlow ?? []).map((p: any) => { acc += Number(p.net); const d = calendarDate(p.periodStart); return { label: d.toLocaleString(undefined, { month: "short" }), cum: Number(acc.toFixed(2)) } }) })()} margin={{ left: 12, right: 12 }}>
@@ -755,7 +694,7 @@ function WalletsTab({ walletId: _walletId }: { walletId: string }) {
     <div className="space-y-4 md:space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:items-stretch">
         <Card className="lg:col-span-2 flex flex-col overflow-hidden lg:h-[520px]">
-          <CardHeader className="pb-3 shrink-0"><CardTitle className="text-sm flex items-center gap-2"><WalletIcon className="h-4 w-4" /> {t("stats.wallets_tab.balance_per_wallet")} <CardHelp text={t("stats.help.balance_per_wallet")} /></CardTitle><CardDescription>{t("stats.wallets_tab.contribution_to_total", { total: fmt(walletOverview?.totalWealth ?? 0) })}</CardDescription></CardHeader>
+          <CardHeader className="pb-3 shrink-0"><CardTitle className="text-sm flex items-center gap-2">{t("stats.wallets_tab.balance_per_wallet")}</CardTitle><CardDescription>{t("stats.wallets_tab.contribution_to_total", { total: fmt(walletOverview?.totalWealth ?? 0) })}</CardDescription></CardHeader>
           <CardContent className="space-y-2 flex-1 overflow-auto pr-1 min-h-0 pt-1 pb-2">
             {!walletOverview ? <Skeleton className="h-64 w-full" /> : walletOverview.wallets?.length === 0 ? <p className="text-sm text-muted-foreground py-8 text-center">{t("stats.wallets_tab.no_wallets")}</p> : walletOverview.wallets.map((w: any) => (
               <div key={w.id} className="flex items-center justify-between gap-3 rounded-lg border p-3 hover:bg-muted/30 transition-colors">
@@ -774,7 +713,7 @@ function WalletsTab({ walletId: _walletId }: { walletId: string }) {
         </Card>
         <div className="flex flex-col gap-4 lg:h-[520px]">
           <Card className="flex-1 flex flex-col overflow-hidden">
-            <CardHeader className="pb-3 shrink-0"><CardTitle className="text-sm flex items-center gap-2"><Layers className="h-4 w-4" /> {t("stats.wallets_tab.ranking_usage")} <CardHelp text={t("stats.help.ranking_usage")} /></CardTitle></CardHeader>
+            <CardHeader className="pb-3 shrink-0"><CardTitle className="text-sm flex items-center gap-2">{t("stats.wallets_tab.ranking_usage")}</CardTitle></CardHeader>
             <CardContent className="space-y-4 text-xs flex-1 overflow-auto min-h-0">
               <div>
                 <p className="font-medium mb-2 flex items-center gap-1.5"><TrophyMini /> {t("stats.wallets_tab.top_by_balance")}</p>
@@ -789,7 +728,7 @@ function WalletsTab({ walletId: _walletId }: { walletId: string }) {
             </CardContent>
           </Card>
           <Card className="flex-1 flex flex-col overflow-hidden">
-            <CardHeader className="pb-3 shrink-0"><CardTitle className="text-sm">{t("stats.wallets_tab.wealth_composition")} <CardHelp text={t("stats.help.wealth_composition")} /></CardTitle></CardHeader>
+            <CardHeader className="pb-3 shrink-0"><CardTitle className="text-sm">{t("stats.wallets_tab.wealth_composition")}</CardTitle></CardHeader>
             <CardContent className="flex-1 overflow-auto min-h-0">
               {!walletOverview ? <Skeleton className="h-48 w-full" /> : pieData.length === 0 ? <p className="text-xs text-muted-foreground py-4 text-center">{t("stats.wallets_tab.no_data")}</p> : (
                 <ChartContainer config={pieData.reduce((acc: any, cur: any) => { acc[cur.name] = { label: cur.name, color: cur.fill }; return acc }, {})} className="h-48 w-full">
@@ -803,7 +742,7 @@ function WalletsTab({ walletId: _walletId }: { walletId: string }) {
               )}
               <div className="mt-3 space-y-1">
                 {pieData.map((p: any) => (
-                  <div key={p.name} className="flex items-center justify-between text-xs"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: p.fill }} />{p.name}</div><span className="font-mono">{fmt(p.value)}</span></div>
+                  <div key={p.name} className="flex items-center justify-between text-xs"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded" style={{ background: p.fill }} />{p.name}</div><span className="font-mono">{fmt(p.value)}</span></div>
                 ))}
               </div>
             </CardContent>
@@ -813,7 +752,7 @@ function WalletsTab({ walletId: _walletId }: { walletId: string }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><BarChart3 className="h-4 w-4" /> {t("stats.wallets_tab.ranked_bar")} <CardHelp text={t("stats.help.ranked_bar")} /></CardTitle></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.wallets_tab.ranked_bar")}</CardTitle></CardHeader>
           <CardContent>
             {!walletOverview ? <Skeleton className="h-56 w-full" /> : (
               <ChartContainer config={{ balance: { label: "Balance", color: "hsl(var(--chart-1))" } }} className="h-56 w-full">
@@ -829,7 +768,7 @@ function WalletsTab({ walletId: _walletId }: { walletId: string }) {
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Activity className="h-4 w-4" /> {t("stats.wallets_tab.transactions_per_wallet")} <CardHelp text={t("stats.help.tx_per_wallet")} /></CardTitle><CardDescription>{t("stats.wallets_tab.usage_intensity")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.wallets_tab.transactions_per_wallet")}</CardTitle><CardDescription>{t("stats.wallets_tab.usage_intensity")}</CardDescription></CardHeader>
           <CardContent>
             {!walletOverview ? <Skeleton className="h-56 w-full" /> : (
               <ChartContainer config={{ cnt: { label: "Tx", color: "hsl(var(--chart-3))" } }} className="h-56 w-full">
@@ -849,11 +788,9 @@ function WalletsTab({ walletId: _walletId }: { walletId: string }) {
   )
 }
 
-function TrophyMini() { return <span className="h-4 w-4 rounded-full bg-amber-500/20 text-amber-600 grid place-items-center text-[10px]">🏆</span> }
+function TrophyMini() { return <span className="h-4 w-4 rounded bg-amber-500/20 text-amber-600 grid place-items-center text-[10px]">🏆</span> }
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Insights Tab – Behavioral + Health
-// ──────────────────────────────────────────────────────────────────────────────
+// Insights Tab
 function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId: string; fromDate: Date | null; toDate: Date | null }) {
   const { t } = useTranslation("finances")
   const qFrom = fromDate?.toISOString() ?? "all"
@@ -876,7 +813,7 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
     <div className="space-y-4 md:space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Clock className="h-4 w-4" /> {t("stats.insights.spending_by_hour")} <CardHelp text={t("stats.help.spending_by_hour")} /></CardTitle><CardDescription>{behavioral ? t("stats.insights.transactions_in_range", { count: behavioral.totalTransactions }) : t("stats.insights.hourly_distribution")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.spending_by_hour")}</CardTitle><CardDescription>{behavioral ? t("stats.insights.transactions_in_range", { count: behavioral.totalTransactions }) : t("stats.insights.hourly_distribution")}</CardDescription></CardHeader>
           <CardContent>
             {!behavioral ? <Skeleton className="h-56 w-full" /> : (
               <ChartContainer config={{ total: { label: "Total", color: "hsl(var(--chart-1))" } }} className="h-56 w-full">
@@ -893,7 +830,7 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><CalendarDays className="h-4 w-4" /> {t("stats.insights.by_weekday")} <CardHelp text={t("stats.help.by_weekday")} /></CardTitle><CardDescription>{t("stats.insights.weekday_desc")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.by_weekday")}</CardTitle><CardDescription>{t("stats.insights.weekday_desc")}</CardDescription></CardHeader>
           <CardContent>
             {!behavioral ? <Skeleton className="h-56 w-full" /> : (
               <ChartContainer config={{ total: { label: "Total", color: "hsl(var(--chart-2))" } }} className="h-56 w-full">
@@ -912,7 +849,7 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Scale className="h-4 w-4" /> {t("stats.insights.weekday_vs_weekend")} <CardHelp text={t("stats.help.weekday_vs_weekend")} /></CardTitle></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.weekday_vs_weekend")}</CardTitle></CardHeader>
           <CardContent>
             {!behavioral ? <Skeleton className="h-64 w-full" /> : (
               <>
@@ -923,8 +860,8 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
                   </PieChart>
                 </ChartContainer>
                 <div className="space-y-2 text-xs">
-                  <div className="flex justify-between border rounded-md px-2.5 py-2"><span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[hsl(var(--chart-1))]" />{t("stats.insights.weekday")}</span><span className="font-mono">{fmt(behavioral.weekdayVsWeekend.weekday.total)} • {t("stats.insights.tx_count_avg", { count: behavioral.weekdayVsWeekend.weekday.count, avg: fmt(behavioral.weekdayVsWeekend.weekday.avg) })}</span></div>
-                  <div className="flex justify-between border rounded-md px-2.5 py-2"><span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[hsl(var(--chart-5))]" />{t("stats.insights.weekend")}</span><span className="font-mono">{fmt(behavioral.weekdayVsWeekend.weekend.total)} • {t("stats.insights.tx_count_avg", { count: behavioral.weekdayVsWeekend.weekend.count, avg: fmt(behavioral.weekdayVsWeekend.weekend.avg) })}</span></div>
+                  <div className="flex justify-between border rounded-md px-2.5 py-2"><span className="flex items-center gap-2"><span className="h-2 w-2 rounded bg-[hsl(var(--chart-1))]" />{t("stats.insights.weekday")}</span><span className="font-mono">{fmt(behavioral.weekdayVsWeekend.weekday.total)} • {t("stats.insights.tx_count_avg", { count: behavioral.weekdayVsWeekend.weekday.count, avg: fmt(behavioral.weekdayVsWeekend.weekday.avg) })}</span></div>
+                  <div className="flex justify-between border rounded-md px-2.5 py-2"><span className="flex items-center gap-2"><span className="h-2 w-2 rounded bg-[hsl(var(--chart-5))]" />{t("stats.insights.weekend")}</span><span className="font-mono">{fmt(behavioral.weekdayVsWeekend.weekend.total)} • {t("stats.insights.tx_count_avg", { count: behavioral.weekdayVsWeekend.weekend.count, avg: fmt(behavioral.weekdayVsWeekend.weekend.avg) })}</span></div>
                   <p className="text-muted-foreground">{t("stats.insights.weekend_ratio", { ratio: behavioral.weekdayVsWeekend.ratio })}</p>
                 </div>
               </>
@@ -932,7 +869,7 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><HandCoins className="h-4 w-4" /> {t("stats.insights.payday_vs_non")} <CardHelp text={t("stats.help.payday")} /></CardTitle><CardDescription>{behavioral?.payday ? t("stats.insights.payday_desc", { day: (behavioral.payday).day }) : t("stats.insights.payday_not_set")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.payday_vs_non")}</CardTitle><CardDescription>{behavioral?.payday ? t("stats.insights.payday_desc", { day: (behavioral.payday).day }) : t("stats.insights.payday_not_set")}</CardDescription></CardHeader>
           <CardContent>
             {!behavioral ? <Skeleton className="h-64 w-full" /> : !behavioral.payday ? (
               <div className="flex flex-col items-center justify-center py-10 text-center gap-3">
@@ -963,9 +900,9 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
         </Card>
       </div>
 
-      <Card className="border-primary/20 bg-primary/[0.02]">
+      <Card>
         <CardHeader>
-          <CardTitle className="text-sm flex items-center gap-2"><HeartPulse className="h-4 w-4" /> {t("stats.insights.financial_health")} <CardHelp text={t("stats.help.health")} /></CardTitle>
+          <CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.financial_health")} <CardHelp text={t("stats.help.health")} /></CardTitle>
           <CardDescription>{health?.measures ? t("stats.insights.health_desc", { count: health.months }) : null}</CardDescription>
           {health?.score != null && (
             <div className="flex items-center gap-3 pt-2">

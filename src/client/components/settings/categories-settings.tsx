@@ -243,12 +243,12 @@ export default function CategoriesSettings() {
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="expense" className="w-full">
-            <TabsList className="grid w-full grid-cols-2 mb-6">
-              <TabsTrigger value="expense" className="flex items-center gap-2">
+            <TabsList className="mb-6 grid w-full grid-cols-2">
+              <TabsTrigger value="expense">
                 <TrendingDown className="h-4 w-4" />
                 {tGeneral("expense")}
               </TabsTrigger>
-              <TabsTrigger value="income" className="flex items-center gap-2">
+              <TabsTrigger value="income">
                 <TrendingUp className="h-4 w-4" />
                 {tGeneral("income")}
               </TabsTrigger>

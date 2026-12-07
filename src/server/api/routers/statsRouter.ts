@@ -7,12 +7,12 @@ import { transactions } from "@/server/db/transaction";
 import { categories } from "@/server/db/category";
 import { wallets } from "@/server/db/wallet";
 import { user as userTable } from "@/server/db/user";
-import { and, eq, sql, gte, lte } from "drizzle-orm";
+import { and, eq, sql, gte, inArray, lte } from "drizzle-orm";
 import db from "@/server/db";
 import { getNetWorthForMonth } from "../services/spendingsService";
 import { calculateWalletTrends } from "../services/wallets";
 import * as Analytics from "../services/analyticsService";
-import { getTimeZone } from "../services/digest";
+import { getMonthlyWalletValues, getTimeZone } from "../services/digest";
 import { wallClock } from "../services/timezone";
 import { rateInto, savedAmount } from "../services/rates";
 import { transactionRates } from "@/server/db/transactionRate";
@@ -29,20 +29,60 @@ statsRouter.get("/net-worth", authenticated, async (c) => {
     months.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)));
   }
   const currency = user.currency ?? "USD";
+  const byWallet = await getMonthlyWalletValues(user.id, months, currency);
   const points = await Promise.all(
-    months.map(async (d) => {
+    months.map(async (d, i) => {
       const netWorth = await getNetWorthForMonth(
         user.id,
         d.getUTCMonth(),
         d.getUTCFullYear(),
         currency,
       );
-      return { month: d.toISOString().slice(0, 7), netWorth };
+      return { month: d.toISOString().slice(0, 7), netWorth, wallets: byWallet[i]! };
     }),
   );
 
   return c.json(points);
 });
+
+// Money in and out of each wallet by category, for the flow graph
+statsRouter.get(
+  "/flows",
+  authenticated,
+  zValidator("query", z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional(), walletId: z.string().optional() })),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { from, to, walletId } = c.req.valid("query");
+    const currency = user.currency ?? "USD";
+
+    const rows = await db
+      .select({
+        walletId: wallets.id,
+        walletName: wallets.name,
+        type: transactions.type,
+        category: categories.name,
+        amount: sql<string>`sum(${savedAmount})`,
+      })
+      .from(transactions)
+      .innerJoin(wallets, eq(transactions.walletId, wallets.id))
+      .leftJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(transactionRates, rateInto(currency))
+      .where(and(
+        eq(transactions.userId, user.id),
+        inArray(transactions.type, ["income", "expense"]),
+        gte(transactions.transaction_date, from ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000)),
+        lte(transactions.transaction_date, to ?? new Date()),
+        walletId ? eq(transactions.walletId, walletId) : undefined,
+      ))
+      .groupBy(wallets.id, wallets.name, transactions.type, categories.name);
+
+    return c.json({
+      currency,
+      wallets: [...new Map(rows.map((r) => [r.walletId, { id: r.walletId, name: r.walletName }])).values()],
+      flows: rows.map((r) => ({ walletId: r.walletId, type: r.type, category: r.category ?? "Uncategorized", amount: Number(Number(r.amount).toFixed(2)) })),
+    });
+  },
+);
 
 statsRouter.get(
   "/spendings",

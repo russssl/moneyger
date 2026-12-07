@@ -5,6 +5,7 @@ import { ChevronRight, Target } from "lucide-react";
 import { Icon } from "@/client/components/ui/icon-picker";
 import { useTranslation } from "react-i18next";
 import { Link } from "@tanstack/react-router";
+import { useWalletColors } from "@/client/hooks/use-wallet-colors";
 
 interface WalletItemProps {
   wallet: Wallet;
@@ -24,7 +25,6 @@ interface WalletItemProps {
 export default function WalletItem({
   wallet,
   onClick,
-  iconSize = "h-6 w-6 sm:h-8 sm:w-8",
   textSizes = {
     walletName: "text-sm",
     walletCurrency: "text-xs",
@@ -36,6 +36,7 @@ export default function WalletItem({
   showDetails = true,
 }: WalletItemProps) {
   const { t } = useTranslation("finances");
+  const color = useWalletColors();
   const isSavingAccount = wallet.isSavingAccount ?? false;
   const goal = Number(wallet.savingAccountGoal ?? 0);
   const balance = Number(wallet.balance);
@@ -49,6 +50,7 @@ export default function WalletItem({
   return (
     <div
       onClick={() => onClick(wallet.id)}
+      style={{ borderLeft: `4px solid ${color(wallet.id)}` }}
       className={cn(
         "flex flex-col",
         "rounded-lg border",
@@ -59,7 +61,7 @@ export default function WalletItem({
         !isCompact && "mb-1",
         "transition-colors",
         "touch-manipulation",
-        isGoalReached && isGrid && "border-green-500/30",
+        isGoalReached && isGrid && "border-positive",
         className
       )}
     >
@@ -73,27 +75,7 @@ export default function WalletItem({
           isGrid && "flex-col text-center",
           isCompact && "gap-2"
         )}>
-          {wallet.iconName ? (
-            <div className={cn(
-              "flex items-center justify-center rounded-md",
-              "bg-muted",
-              iconSize
-            )}>
-              <Icon name={wallet.iconName} className={cn(
-                isGrid ? "h-6 w-6" : "h-4 w-4 sm:h-5 sm:w-5"
-              )} />
-            </div>
-          ) : (
-            <div className={cn(
-              "flex items-center justify-center rounded-md",
-              "bg-muted",
-              iconSize
-            )}>
-              <span className="text-xs font-medium">
-                {wallet.name?.[0] ?? "?"}
-              </span>
-            </div>
-          )}
+          {wallet.iconName && <Icon name={wallet.iconName} className="h-4 w-4 shrink-0 text-muted-foreground" />}
           <div className={cn(
             "flex flex-col",
             isGrid && "items-center"
@@ -173,11 +155,13 @@ export default function WalletItem({
           isCompact && "mt-1"
         )}>
           <Progress 
+            style={{ "--wallet": color(wallet.id) } as React.CSSProperties}
             value={balance} 
             max={goal}
             className={cn(
               isGrid ? "h-1.5" : "h-1",
-              isGoalReached && "bg-green-500/20 [&>div]:bg-green-500"
+              "[&>div]:bg-[var(--wallet)]",
+              isGoalReached && "bg-muted [&>div]:bg-positive"
             )}
           />
           {showProgressDetails && (
@@ -187,13 +171,13 @@ export default function WalletItem({
             )}>
               <span className={cn(
                 "text-muted-foreground",
-                isGoalReached && "text-green-600 font-medium"
+                isGoalReached && "text-positive font-medium"
               )}>
                 {progress.toFixed(1)}% {t("complete")}
               </span>
               <div className="flex items-center gap-2">
                 {isGoalReached ? (
-                  <span className="text-green-600 font-medium text-xs">
+                  <span className="text-positive font-medium text-xs">
                     {t("goal_reached")}!
                   </span>
                 ) : (

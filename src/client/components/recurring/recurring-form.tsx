@@ -1,0 +1,147 @@
+import { DateTime } from "luxon"
+import { useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
+import LoadingButton from "@/client/components/common/loading-button"
+import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/client/components/common/modal"
+import CategorySelect from "@/client/components/transactions/category-select"
+import { Button } from "@/client/components/ui/button"
+import { Input } from "@/client/components/ui/input"
+import { Label } from "@/client/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/client/components/ui/select"
+import { Switch } from "@/client/components/ui/switch"
+import { useFetch, useMutation } from "@/client/hooks/use-api"
+import { type Recurring } from "@/server/db/recurring"
+import { type Wallet } from "@/server/db/wallet"
+
+export type RecurringDraft = {
+  type?: Recurring["type"]
+  walletId?: string
+  categoryId?: string
+  amount?: string
+  description?: string
+  startDate?: string
+}
+
+function Choice({ label, value, onChange, options }: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  options: { value: string; label: string }[]
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="w-full"><SelectValue placeholder={label} /></SelectTrigger>
+        <SelectContent>
+          {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
+export default function RecurringForm({ open, onOpenChange, draft }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  draft?: RecurringDraft
+}) {
+  const { t } = useTranslation("recurring")
+  const { t: tGeneral } = useTranslation("general")
+  const empty = () => ({
+    type: draft?.type ?? ("expense"),
+    walletId: draft?.walletId ?? "",
+    toWalletId: "",
+    categoryId: draft?.categoryId ?? "",
+    amount: draft?.amount ?? "",
+    description: draft?.description ?? "",
+    frequency: "monthly" as Recurring["frequency"],
+    startDate: draft?.startDate ?? DateTime.now().toISODate(),
+    autoPost: false,
+  })
+  const [form, setForm] = useState(empty)
+  const set = (changes: Partial<ReturnType<typeof empty>>) => setForm((previous) => ({ ...previous, ...changes }))
+
+  useEffect(() => {
+    if (open) setForm(empty())
+  }, [open])
+
+  const { data: wallets } = useFetch<Wallet[]>("/api/wallets", { queryKey: ["wallets", "list"] })
+  const create = useMutation<Record<string, unknown>, unknown>("/api/recurring", "POST", {
+    invalidates: [["recurring"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]],
+  })
+
+  const isTransfer = form.type === "transfer"
+  const valid = form.walletId && Number(form.amount) > 0 && form.description.trim() && form.startDate &&
+    (isTransfer ? form.toWalletId && form.toWalletId !== form.walletId : form.categoryId)
+  const walletOptions = (wallets ?? []).map((w) => ({ value: w.id, label: `${w.name} · ${w.currency}` }))
+
+  const save = async () => {
+    try {
+      await create.mutateAsync({
+        ...form,
+        amount: Number(form.amount),
+        toWalletId: isTransfer ? form.toWalletId : undefined,
+        categoryId: isTransfer ? undefined : form.categoryId,
+      })
+      toast.success(t("saved"))
+      onOpenChange(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : tGeneral("error"))
+    }
+  }
+
+  return (
+    <Modal open={open} onOpenChange={onOpenChange}>
+      <ModalContent>
+        <ModalHeader><ModalTitle>{t("new")}</ModalTitle></ModalHeader>
+        <ModalBody className="max-h-[65vh] space-y-4 overflow-y-auto">
+          <Choice
+            label={tGeneral("type")}
+            value={form.type}
+            onChange={(type) => set({ type: type as Recurring["type"], categoryId: "" })}
+            options={(["expense", "income", "transfer"] as const).map((type) => ({ value: type, label: tGeneral(type) }))}
+          />
+          <div className="space-y-1.5">
+            <Label htmlFor="recurring-description">{tGeneral("description")}</Label>
+            <Input id="recurring-description" value={form.description} maxLength={255} placeholder={t("description_placeholder")} onChange={(e) => set({ description: e.target.value })} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="recurring-amount">{tGeneral("amount")}</Label>
+            <Input id="recurring-amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={form.amount} onChange={(e) => set({ amount: e.target.value })} />
+          </div>
+          <Choice label={isTransfer ? tGeneral("from_wallet") : tGeneral("wallet")} value={form.walletId} onChange={(walletId) => set({ walletId })} options={walletOptions} />
+          {isTransfer ? (
+            <Choice label={tGeneral("to_wallet")} value={form.toWalletId} onChange={(toWalletId) => set({ toWalletId })} options={walletOptions.filter((w) => w.value !== form.walletId)} />
+          ) : (
+            <CategorySelect transactionType={form.type as "income" | "expense"} selectedCategory={form.categoryId} onCategoryChange={(categoryId) => set({ categoryId })} />
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <Choice
+              label={t("frequency")}
+              value={form.frequency}
+              onChange={(frequency) => set({ frequency: frequency as Recurring["frequency"] })}
+              options={(["weekly", "monthly", "yearly"] as const).map((f) => ({ value: f, label: t(f) }))}
+            />
+            <div className="space-y-1.5">
+              <Label htmlFor="recurring-start">{t("first_date")}</Label>
+              <Input id="recurring-start" type="date" value={form.startDate} onChange={(e) => set({ startDate: e.target.value })} />
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+            <div>
+              <Label htmlFor="recurring-auto">{t("auto_post")}</Label>
+              <p className="text-xs text-muted-foreground">{form.autoPost ? t("auto_post_on") : t("auto_post_off")}</p>
+            </div>
+            <Switch id="recurring-auto" checked={form.autoPost} onCheckedChange={(autoPost) => set({ autoPost })} />
+          </div>
+        </ModalBody>
+        <ModalFooter className="flex flex-row justify-end gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{tGeneral("cancel")}</Button>
+          <LoadingButton onClick={() => void save()} loading={create.isPending} disabled={!valid || create.isPending}>{tGeneral("save")}</LoadingButton>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  )
+}

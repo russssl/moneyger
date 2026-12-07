@@ -1,12 +1,11 @@
 import {
-  Modal, ModalBody, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle,
+  Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle,
 } from "@/client/components/common/modal";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import DatePicker from "@/client/components/common/date-picker";
 import { useReducer, useEffect } from "react";
-import AutogrowingTextarea from "@/client/components/common/autogrowing-textarea";
 import { currencies, type Currency } from "@/client/hooks/currencies";
 import AddonInput from "@/client/components/common/addon-input";
 import TransactionTypeSelect from "./transaction-type-select";
@@ -44,7 +43,7 @@ type Action =
   | { type: "set"; field: keyof State; value: any };
 
 const initialState = (defaultTab: TransactionType): State => ({
-  date: undefined,
+  date: new Date(),
   transactionType: defaultTab,
   amount: 0,
   description: "",
@@ -161,7 +160,6 @@ export default function EditTransactionModal({
       <ModalContent onKeyDown={handleKeyDown}>
         <ModalHeader>
           <ModalTitle>{t("add_transaction")}</ModalTitle>
-          <ModalDescription>{t("transaction_description")}</ModalDescription>
         </ModalHeader>
         <ModalBody>
           <div className="grid gap-3 w-full min-w-0">
@@ -197,7 +195,7 @@ export default function EditTransactionModal({
                   </div>
                 </div>
               ) : wallets.length === 0 ? (
-                <div className="p-4 bg-red-100 text-red-800 rounded-lg">{t("no_wallet_warning")}</div>
+                <div className="border-l-2 border-destructive py-1 pl-3 text-sm">{t("no_wallet_warning")}</div>
               ) : (
                 <>
                   <TransactionTypeSelect
@@ -205,14 +203,6 @@ export default function EditTransactionModal({
                     setValue={setTransactionType}
                   />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full min-w-0">
-                    <div className="min-w-0">
-                      <Label>{tGeneral("date")}</Label>
-                      <DatePicker
-                        value={date}
-                        onChange={(value) => dispatch({ type: "set", field: "date", value })}
-                        placeholder={tGeneral("select_date")}
-                      />
-                    </div>
                     <div className="min-w-0">
                       <Label>{tGeneral("amount")}</Label>
                       <AddonInput
@@ -223,6 +213,14 @@ export default function EditTransactionModal({
                         placeholder={tGeneral("enter_amount")}
                       />
                     </div>
+                    <div className="min-w-0">
+                      <Label>{tGeneral("date")}</Label>
+                      <DatePicker
+                        value={date}
+                        onChange={(value) => dispatch({ type: "set", field: "date", value })}
+                        placeholder={tGeneral("select_date")}
+                      />
+                    </div>
                   </div>
                   <CurrencySelect
                     wallets={wallets}
@@ -231,7 +229,7 @@ export default function EditTransactionModal({
                     onSelect={(value) => dispatch({ type: "set", field: "selectedFirstWallet", value })}
                   />
                   {transactionType === "transfer" && selectedFirstWallet && selectedSecondWallet && rate !== 1 && (
-                    <div className="mt-2 p-2 bg-blue-50 rounded-md text-blue-700 text-sm font-medium">
+                    <div className="border-l-2 border-foreground py-1 pl-3 font-mono text-sm">
                       <p>
                         {`1 ${fromCurrencyCode} = ${rate} ${toCurrencyCode}`}
                       </p>
@@ -241,7 +239,7 @@ export default function EditTransactionModal({
                         </p>
                       )}
                       {isStale && timestamp && (
-                        <p className="text-xs text-blue-600 mt-1">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {t("last_updated")}: {DateTime.fromMillis(timestamp).setLocale(locale).toFormat("LLL dd, y 'at' HH:mm")}
                         </p>
                       )}
@@ -258,7 +256,7 @@ export default function EditTransactionModal({
                   )}
 
                   {sameWallet && transactionType === "transfer" && (
-                    <div className="p-2 bg-yellow-50 text-yellow-800 rounded-md text-sm font-medium">
+                    <div className="border-l-2 border-amber-500 py-1 pl-3 text-sm">
                       {t("same_wallet_warning")}
                     </div>
                   )}
@@ -279,10 +277,6 @@ export default function EditTransactionModal({
                     />
                   )}
 
-                  <div className="min-w-0 w-full">
-                    <Label>{tGeneral("notes")}</Label>
-                    <AutogrowingTextarea placeholder={tGeneral("notes_description")} />
-                  </div>
                 </>
               )
             )}
@@ -297,7 +291,6 @@ export default function EditTransactionModal({
               onClick={addTransaction} 
               disabled={!canSave} 
               loading={createTransaction.isPending} 
-              variant="success"
               className="flex-1 sm:flex-initial sm:min-w-28"
             >
               {tService("save")}

@@ -424,32 +424,6 @@ export async function getIncomeAnalytics(
   );
   const frequency = count > 0 ? days / count : 0; // days per income
 
-  // Salary detection: recurring monthly income on same calendar day with stable amount.
-  // Groups by exact day, requires income on that day in at least 2 distinct months and low variance (<25% CV).
-  const byDay = await query<{ day: number; months: number; count: number; mean: number; std: number }>(sql`
-    with ${rowsCte(filter)}
-    select extract(day from local)::int as day, count(distinct to_char(local, 'YYYY-MM'))::int as months,
-      count(*)::int as count, avg(amount) as mean, stddev_pop(amount) as std
-    from rows group by 1`);
-  const candidates = byDay
-    .filter((v) => v.months >= 2 && v.count >= 2)
-    .map((v) => ({
-      day: v.day,
-      distinctMonths: v.months,
-      count: v.count,
-      cv: v.mean > 0 ? v.std / v.mean : 1,
-      mean: v.mean,
-    }))
-    .filter((c) => c.cv < 0.25) // stable amount
-    .sort(
-      (a, b) =>
-        b.distinctMonths - a.distinctMonths || a.cv - b.cv || a.day - b.day,
-    )
-    .slice(0, 3);
-  const salaryDays = candidates.map((c) => c.day).sort((a, b) => a - b);
-  const isSalaryDetected = salaryDays.length > 0;
-  const salaryPattern = salaryDays;
-
   // Irregular: income that deviates >2 std
   const irregular = await query<{ amount: number; date: string }>(sql`
     with ${rowsCte(filter)}
@@ -465,8 +439,6 @@ export async function getIncomeAnalytics(
     count,
     avg: Number(avg.toFixed(2)),
     frequency: Number(frequency.toFixed(1)),
-    salaryDetected: isSalaryDetected,
-    salaryPattern,
     irregular: irregular.map((r) => ({
       amount: Number(r.amount.toFixed(2)),
       date: r.date,

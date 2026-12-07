@@ -15,7 +15,7 @@ export default function CurrencySelect({wallets, selectedCurrency, label, onSele
   return (
     <>
       <Label>{label}</Label>
-      <div className="flex rounded-lg shadow-xs">
+      <div className="flex rounded-lg">
         <Select onValueChange={(value) => onSelect(value)}>
           <SelectTrigger className={cn("shadow-none w-full", selectedCurrency ? "rounded-e-none" : "rounded")}>
             <SelectValue placeholder={label} />

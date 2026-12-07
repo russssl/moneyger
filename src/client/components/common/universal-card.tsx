@@ -30,7 +30,7 @@ export function UniversalCard({
 
   return (
     <Card className={cn(
-      "overflow-hidden rounded-xl shadow-lg",
+      "overflow-hidden rounded-xl",
       sizeClasses[size],
       className
     )}>

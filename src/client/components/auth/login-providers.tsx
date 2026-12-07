@@ -27,7 +27,7 @@ function ProviderButton({ provider, onClick, last, t }: { provider: SocialProvid
       </div>
       {last && (
         <span className="absolute right-3 flex items-center gap-1.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+          <span className="h-1.5 w-1.5 rounded bg-accent" aria-hidden="true" />
           <span className="text-xs font-medium text-accent">{t("last_used")}</span>
         </span>
       )}
@@ -413,7 +413,7 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
         {emailNotVerified && (
           <div className="rounded-md border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-3 space-y-2">
             <p className="text-sm text-amber-800 dark:text-amber-200">{t("verify_email_required_desc")}</p>
-            {resendSuccess && <p className="text-xs text-green-600 dark:text-green-400">{t("verification_email_sent")}</p>}
+            {resendSuccess && <p className="text-xs text-positive">{t("verification_email_sent")}</p>}
             <LoadingButton loading={resendLoading} onClick={handleResendVerification} variant="outline" className="w-full h-9 text-sm" type="button">
               {t("resend_verification_email")}
             </LoadingButton>

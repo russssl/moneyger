@@ -81,7 +81,7 @@ export function ThemePicker() {
             className={cn(
               "w-full rounded-xl p-1 transition-all duration-200",
               colorScheme === scheme.id
-                ? "ring-2 ring-foreground shadow-sm"
+                ? "ring-2 ring-foreground"
                 : "ring-1 ring-border hover:ring-foreground/30"
             )}
           >

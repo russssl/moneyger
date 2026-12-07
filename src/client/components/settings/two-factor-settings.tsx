@@ -162,7 +162,7 @@ export default function TwoFactorSettings() {
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 text-sm text-emerald-600">
+              <div className="flex items-center gap-2 text-sm text-positive">
                 <ShieldCheck className="h-4 w-4" />
                 <span>{t("enabled_2fa_description")}</span>
               </div>

@@ -89,7 +89,7 @@ function FinanceItem({ item, onEdit, onDelete }: FinanceItemProps) {
   return (
     <div className="flex items-center justify-between space-x-4 mb-4">
       <div className="flex items-center space-x-4">
-        <Wallet className="h-8 w-8 text-blue-500" />
+        <Wallet className="h-8 w-8 text-muted-foreground" />
         <div>
           <p className="text-sm font-medium leading-none">{item.name}</p>
           <p className="text-sm text-muted-foreground">{details}</p>
@@ -104,7 +104,7 @@ function FinanceItem({ item, onEdit, onDelete }: FinanceItemProps) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onClick={() => onEdit(item.id)}>{t("edit")}</DropdownMenuItem>
-          <DropdownMenuItem className="text-red-600" onClick={() => onDelete(item.id)}>{t("delete")}</DropdownMenuItem>
+          <DropdownMenuItem className="text-negative" onClick={() => onDelete(item.id)}>{t("delete")}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

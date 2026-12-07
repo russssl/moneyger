@@ -4,43 +4,45 @@
 
 @layer base {
   :root {
-    --font-sans: ui-sans-system, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+    --font-sans: "IBM Plex Sans", ui-sans-system, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
     /* Atelier light palette — warm anchor hue 38° */
-    --background: 38 20% 97%;
-    --foreground: 38 15% 12%;
-    --card: 38 18% 98%;
-    --card-foreground: 38 15% 12%;
-    --popover: 38 20% 98%;
-    --popover-foreground: 38 15% 12%;
-    --primary: 38 15% 12%;
-    --primary-foreground: 38 10% 97%;
-    --secondary: 38 14% 94%;
-    --secondary-foreground: 38 15% 12%;
-    --muted: 38 14% 94%;
-    --muted-foreground: 38 10% 45%;
-    --accent: 38 55% 48%;
-    --accent-foreground: 38 15% 10%;
+    --background: 0 0% 99%;
+    --foreground: 0 0% 8%;
+    --card: 0 0% 99%;
+    --card-foreground: 0 0% 8%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 8%;
+    --primary: 0 0% 8%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 0 0% 95%;
+    --secondary-foreground: 0 0% 8%;
+    --muted: 0 0% 95%;
+    --muted-foreground: 0 0% 40%;
+    --accent: 0 0% 93%;
+    --accent-foreground: 0 0% 8%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
-    --border: 38 12% 88%;
-    --input: 38 12% 88%;
-    --ring: 38 15% 12%;
-    --chart-1: 38 55% 48%;
-    --chart-2: 150 40% 40%;
-    --chart-3: 210 45% 35%;
-    --chart-4: 38 40% 60%;
-    --chart-5: 340 50% 50%;
-    --radius: 0.5rem;
+    --border: 0 0% 88%;
+    --input: 0 0% 85%;
+    --ring: 0 0% 8%;
+    --chart-1: 0 0% 15%;
+    --chart-2: 0 0% 40%;
+    --chart-3: 0 0% 55%;
+    --chart-4: 0 0% 68%;
+    --chart-5: 0 0% 72%;
+    --radius: 0.125rem;
+    --positive: 158 70% 30%;
+    --negative: 2 70% 45%;
 
     /* Sidebar — warm tinted */
-    --sidebar-background: 38 16% 96%;
-    --sidebar-foreground: 38 12% 28%;
-    --sidebar-primary: 38 15% 12%;
-    --sidebar-primary-foreground: 38 10% 97%;
-    --sidebar-accent: 38 14% 93%;
-    --sidebar-accent-foreground: 38 15% 12%;
-    --sidebar-border: 38 12% 90%;
-    --sidebar-ring: 38 55% 48%;
+    --sidebar-background: 0 0% 96%;
+    --sidebar-foreground: 0 0% 25%;
+    --sidebar-primary: 0 0% 8%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 0 0% 91%;
+    --sidebar-accent-foreground: 0 0% 8%;
+    --sidebar-border: 0 0% 89%;
+    --sidebar-ring: 0 0% 8%;
 
     /* Hallmark motion tokens */
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -50,40 +52,42 @@
 
   .dark {
     /* Atelier dark palette — warm anchor hue 38° */
-    --background: 38 12% 11%;
-    --foreground: 38 10% 95%;
-    --card: 38 12% 13%;
-    --card-foreground: 38 10% 95%;
-    --popover: 38 12% 13%;
-    --popover-foreground: 38 10% 95%;
-    --primary: 38 10% 95%;
-    --primary-foreground: 38 15% 10%;
-    --secondary: 38 10% 16%;
-    --secondary-foreground: 38 10% 95%;
-    --muted: 38 10% 16%;
-    --muted-foreground: 38 8% 60%;
-    --accent: 38 50% 52%;
-    --accent-foreground: 38 15% 10%;
+    --background: 0 0% 7%;
+    --foreground: 0 0% 94%;
+    --card: 0 0% 7%;
+    --card-foreground: 0 0% 94%;
+    --popover: 0 0% 10%;
+    --popover-foreground: 0 0% 94%;
+    --primary: 0 0% 94%;
+    --primary-foreground: 0 0% 8%;
+    --secondary: 0 0% 13%;
+    --secondary-foreground: 0 0% 94%;
+    --muted: 0 0% 13%;
+    --muted-foreground: 0 0% 62%;
+    --accent: 0 0% 15%;
+    --accent-foreground: 0 0% 94%;
     --destructive: 0 62% 30%;
     --destructive-foreground: 0 0% 98%;
-    --border: 38 10% 18%;
-    --input: 38 10% 18%;
-    --ring: 38 50% 52%;
-    --chart-1: 38 50% 55%;
-    --chart-2: 150 40% 45%;
-    --chart-3: 30 60% 55%;
-    --chart-4: 38 40% 60%;
-    --chart-5: 340 50% 55%;
+    --border: 0 0% 17%;
+    --input: 0 0% 20%;
+    --ring: 0 0% 80%;
+    --chart-1: 0 0% 90%;
+    --chart-2: 0 0% 65%;
+    --chart-3: 0 0% 50%;
+    --chart-4: 0 0% 40%;
+    --chart-5: 0 0% 35%;
 
     /* Sidebar — dark warm */
-    --sidebar-background: 38 10% 10%;
-    --sidebar-foreground: 38 8% 90%;
-    --sidebar-primary: 38 50% 52%;
-    --sidebar-primary-foreground: 38 15% 10%;
-    --sidebar-accent: 38 10% 15%;
-    --sidebar-accent-foreground: 38 8% 90%;
-    --sidebar-border: 38 8% 17%;
-    --sidebar-ring: 38 50% 52%;
+    --sidebar-background: 0 0% 5%;
+    --sidebar-foreground: 0 0% 85%;
+    --sidebar-primary: 0 0% 94%;
+    --sidebar-primary-foreground: 0 0% 8%;
+    --sidebar-accent: 0 0% 13%;
+    --sidebar-accent-foreground: 0 0% 94%;
+    --sidebar-border: 0 0% 14%;
+    --sidebar-ring: 0 0% 80%;
+    --positive: 158 55% 52%;
+    --negative: 2 80% 66%;
   }
 
   /* ═══════════════════════════════════════════════════════
@@ -460,7 +464,7 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground tabular-nums;
   }
 }
 

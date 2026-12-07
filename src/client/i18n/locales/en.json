@@ -14,7 +14,8 @@
     "categories": "Categories",
     "settings": "Settings",
     "statistics": "Statistics",
-    "stats": "Statistics"
+    "stats": "Statistics",
+    "recurring": "Recurring"
   },
   "service": {
     "save": "Save",
@@ -90,10 +91,11 @@
     "add_transfer_description": "Add a new transfer",
     "add_budget": "Add budget",
     "add_budget_description": "Add a new budget",
-    "add_saving": "Add saving",
+    "add_saving": "Add savings account",
     "add_saving_description": "Add a new saving",
     "coming_soon": "Coming Soon",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "add_recurring": "Add recurring"
   },
   "settings": {
     "save_changes": "Save changes",
@@ -274,7 +276,9 @@
     "light": "Light",
     "system": "System",
     "language": "Language",
-    "settings": "Settings"
+    "settings": "Settings",
+    "more": "More",
+    "stats_short": "Stats"
   },
   "finances": {
     "wallets_title": "Wallets",
@@ -287,6 +291,7 @@
     "wallet_name": "Wallet name",
     "wallet_icon": "Icon",
     "select_icon": "Select an icon",
+    "wallet_color": "Color",
     "wallet_initial_balance": "Initial balance",
     "transactions_title": "Transactions",
     "add_transaction": "Add new transaction",
@@ -443,7 +448,7 @@
         "no_data": "No data"
       },
       "spending": {
-        "top_spending_bar": "Top spending — bar",
+        "top_spending_bar": "Top categories",
         "share_of_total": "Share of total expense",
         "fastest_growing": "Fastest growing categories",
         "last_30_vs_prev": "Second half of the selected dates vs the first half",
@@ -466,7 +471,7 @@
         "per_month_label": "Per month",
         "spikes_irregular": "Unusually large purchases",
         "spikes_threshold": "Much larger than usual — over {threshold}",
-        "no_spikes": "No spikes detected — steady spending 🎉",
+        "no_spikes": "No unusually large purchases",
         "hidden": "{count} hidden"
       },
       "income_flow": {
@@ -477,12 +482,9 @@
         "between": "~{days}d between",
         "stability": "Stability {score}/100",
         "cv_std": "Variation {cv}% • Typical swing {std}",
-        "salary_detected": "Regular payday found",
-        "no_salary_pattern": "No regular payday found",
-        "days_label": "Usually on day {days} of the month",
         "irregular_income": "Unusual income",
         "irregular_threshold": "Much higher or lower than usual",
-        "no_irregular": "No irregular income — consistent 🎉",
+        "no_irregular": "No unusual income",
         "cash_flow_health": "Cash flow health",
         "avg_net": "Avg net",
         "current_net_worth": "Current net worth",
@@ -504,7 +506,7 @@
         "least_used": "Least used",
         "wealth_composition": "Wealth composition",
         "no_data": "No data",
-        "ranked_bar": "Wallet balances — ranked bar",
+        "ranked_bar": "Wallet balances",
         "transactions_per_wallet": "Transactions per wallet",
         "usage_intensity": "Usage intensity"
       },
@@ -582,7 +584,17 @@
         "global_snapshot": "Key numbers for the selected dates: current wealth, total earned and spent, and how much you saved.",
         "wallets": "Summary of all your wallets and how often you use each one."
       }
-    }
+    },
+    "flow": {
+      "title": "Money flow",
+      "title_recent": "Money flow, last 90 days",
+      "other": "Other",
+      "kept": "Kept",
+      "from_balance": "From balance"
+    },
+    "savings_of_goal": "of {goal}, {left} to go",
+    "to_go": "to go",
+    "no_goal": "No goal set"
   },
   "categories": {
     "categories": "Categories",
@@ -749,5 +761,30 @@
     "error_load_categories": "Failed to load default categories",
     "error_save_currency": "Failed to save currency",
     "error_create_wallet": "Failed to create wallet"
+  },
+  "recurring": {
+    "title": "Recurring",
+    "description": "Bills, salary and savings that repeat",
+    "new": "New recurring",
+    "saved": "Saved",
+    "repeat": "Repeat monthly",
+    "description_placeholder": "Rent, salary, Spotify…",
+    "frequency": "How often",
+    "weekly": "Weekly",
+    "monthly": "Monthly",
+    "yearly": "Yearly",
+    "first_date": "First date",
+    "auto_post": "Add automatically",
+    "auto_post_on": "Added on its date without asking",
+    "auto_post_off": "Waits for you to confirm the amount",
+    "automatic": "Automatic",
+    "due": "Due",
+    "confirm": "Confirm",
+    "skip": "Skip",
+    "upcoming": "Upcoming",
+    "nothing_upcoming": "Nothing due in the next 30 days.",
+    "empty": "Nothing recurring yet",
+    "empty_description": "Add rent, salary or a subscription once and stop typing it every month.",
+    "confirm_delete": "Stop this recurring item? Transactions already added stay."
   }
 }

@@ -62,7 +62,7 @@ export default function PasswordsInput({
         </p>
       )}
       <div
-        className="h-1 w-full overflow-hidden rounded-full bg-border"
+        className="h-1 w-full overflow-hidden rounded bg-border"
         role="progressbar"
         aria-valuenow={strengthScore}
         aria-valuemin={0}
@@ -83,11 +83,11 @@ export default function PasswordsInput({
           {strength.map((req, index) => (
             <li key={index} className="flex items-center gap-2">
               {req.met ? (
-                <Check size={14} className="text-emerald-500 shrink-0" aria-hidden="true" />
+                <Check size={14} className="text-positive shrink-0" aria-hidden="true" />
               ) : (
                 <X size={14} className="text-muted-foreground/60 shrink-0" aria-hidden="true" />
               )}
-              <span className={`text-xs leading-tight ${req.met ? "text-emerald-600" : "text-muted-foreground"}`}>
+              <span className={`text-xs leading-tight ${req.met ? "text-positive" : "text-muted-foreground"}`}>
                 {t(req.text)}
                 <span className="sr-only">
                   {req.met ? " - Requirement met" : " - Requirement not met"}

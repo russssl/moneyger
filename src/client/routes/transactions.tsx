@@ -170,7 +170,7 @@ function TransactionsPage() {
               </div>
 
               {transactions?.items.length
-                ? <Card><CardContent className="px-4 py-4 sm:px-6"><TransactionRows transactions={transactions.items} groupByDay /></CardContent></Card>
+                ? <Card><CardContent className="pt-4"><TransactionRows transactions={transactions.items} groupByDay /></CardContent></Card>
                 : <p className="py-12 text-center text-sm text-muted-foreground">{tGeneral("no_results")}</p>}
               {transactions != null && transactions.total > pageSize && (
                 <div className="mt-4 flex items-center justify-between gap-4 px-1 text-sm text-muted-foreground">

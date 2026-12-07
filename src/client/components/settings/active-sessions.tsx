@@ -168,7 +168,7 @@ export default function ActiveSessions() {
             <div className="space-y-2">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="flex items-center gap-3 p-3 border rounded-lg">
-                  <Skeleton className="h-8 w-8 rounded-full" />
+                  <Skeleton className="h-8 w-8 rounded" />
                   <div className="flex-1 space-y-1.5">
                     <Skeleton className="h-3 w-32" />
                     <Skeleton className="h-3 w-40" />
@@ -187,7 +187,7 @@ export default function ActiveSessions() {
                   const created = new Date(s.createdAt)
                   return (
                     <div key={s.id} className="flex items-start gap-3 p-3 border rounded-lg bg-card">
-                      <div className="mt-0.5 p-1.5 rounded-full bg-muted">{getDeviceIcon(s.userAgent)}</div>
+                      <div className="mt-0.5 p-1.5 rounded bg-muted">{getDeviceIcon(s.userAgent)}</div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-medium truncate">{parseUA(s.userAgent, t("unknown_device"))}</span>

@@ -23,6 +23,7 @@ export const wallets = pgTable("wallet", {
   savingAccountGoal: numeric("saving_account_goal").default("0"),
   description: varchar("description", { length: 255 }),
   iconName: varchar("icon_name", { length: 255 }),
+  color: varchar("color", { length: 7 }),
   // Archived wallets are hidden and closed at zero; their history stays
   archivedAt: timestamp("archived_at"),
   currency: varchar("currency", { length: 255 }).notNull(),

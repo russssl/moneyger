@@ -4,8 +4,10 @@ import { authenticated, getUserData } from "../authenticate";
 import { zValidator } from "@hono/zod-validator"
 import { z } from "zod";
 import { wallets } from "@/server/db/wallet";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
+import { recurring } from "@/server/db/recurring";
 import db from "@/server/db";
+import { WALLET_COLORS } from "@/walletColors";
 import { env } from "@/env";
 import { calculateTotalBalance, getCurrentExchangeRate } from "../services/wallets";
 import { transactions } from "@/server/db/transaction";
@@ -123,12 +125,13 @@ walletsRouter.post("/", authenticated, zValidator(
     savingAccountGoal: z.number().min(0).max(1_000_000_000).optional(),
     balance: z.number().finite().multipleOf(0.01).min(-1_000_000_000).max(1_000_000_000).optional(),
     iconName: z.string().max(50).optional(),
+    color: z.enum(WALLET_COLORS).optional(),
   }),
 ), async (c) => {
   const { user } = await getUserData(c);
 
   const wallet = await db.transaction(async (tx) => {
-    const { name, currency, isSavingAccount, balance, savingAccountGoal, iconName } = c.req.valid("json");
+    const { name, currency, isSavingAccount, balance, savingAccountGoal, iconName, color } = c.req.valid("json");
     
     await lockLedger(tx, user.id);
     const result = await tx.insert(wallets).values({
@@ -138,6 +141,7 @@ walletsRouter.post("/", authenticated, zValidator(
       isSavingAccount: isSavingAccount ?? false,
       savingAccountGoal: String(savingAccountGoal ?? 0),
       iconName: iconName ?? undefined,
+      color,
     }).returning();
 
     const wallet = result[0];
@@ -172,6 +176,7 @@ walletsRouter.post("/:id", authenticated, zValidator(
     isSavingAccount: z.boolean().optional(),
     savingAccountGoal: z.number().min(0).max(1_000_000_000).optional(),
     iconName: z.string().max(50).optional(),
+    color: z.enum(WALLET_COLORS).optional(),
   }),
 ), async (c) => {
   const { user } = await getUserData(c);
@@ -179,7 +184,7 @@ walletsRouter.post("/:id", authenticated, zValidator(
   const wallet = await db.transaction(async (tx) => {
     const { id } = c.req.param();
   
-    const { name, currency, isSavingAccount, savingAccountGoal, iconName } = c.req.valid("json");
+    const { name, currency, isSavingAccount, savingAccountGoal, iconName, color } = c.req.valid("json");
     
     await lockLedger(tx, user.id);
     const existing = await tx.query.wallets.findFirst({ where: and(eq(wallets.userId, user.id), eq(wallets.id, id)) });
@@ -197,6 +202,7 @@ walletsRouter.post("/:id", authenticated, zValidator(
       ...(isSavingAccount !== undefined && { isSavingAccount }),
       ...(savingAccountGoal !== undefined && { savingAccountGoal: String(savingAccountGoal ?? 0) }),
       ...(iconName !== undefined && { iconName: iconName ?? undefined }),
+      ...(color && { color }),
     }).where(and(
       eq(wallets.userId, user.id),
       eq(wallets.id, id),
@@ -241,6 +247,7 @@ walletsRouter.delete("/:id", authenticated, async (c) => {
       await saveRate(tx, closing!.id, wallet.currency, user.currency ?? "USD");
       await incrementDigest(tx, { id: closing!.id, walletId: id, userId: user.id, amount, type: "adjustment", transaction_date: date }, 1);
     }
+    await tx.delete(recurring).where(or(eq(recurring.walletId, id), eq(recurring.toWalletId, id)));
     await tx.update(wallets).set({ archivedAt: new Date() }).where(eq(wallets.id, id));
   });
 

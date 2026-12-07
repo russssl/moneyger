@@ -1,5 +1,5 @@
 import * as React from "react"
-import { LayoutDashboard, PiggyBank, ReceiptText, BarChart3 } from "lucide-react"
+import { LayoutDashboard, PiggyBank, ReceiptText, BarChart3, Repeat } from "lucide-react"
 import { NavMain } from "@/client/components/layout/nav-main"
 import { NavUser } from "@/client/components/layout/nav-user"
 import AppLogo from "@/client/components/layout/app-logo"
@@ -24,6 +24,12 @@ const data = {
       title: "Transactions",
       url: "/transactions",
       icon: ReceiptText,
+      isActive: false,
+    },
+    {
+      title: "Recurring",
+      url: "/recurring",
+      icon: Repeat,
       isActive: false,
     },
     {

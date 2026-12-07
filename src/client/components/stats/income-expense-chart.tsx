@@ -19,37 +19,7 @@ import { useFetch } from "@/client/hooks/use-api";
 import { useTranslation } from "react-i18next";
 import { DateTime } from "luxon";
 import { cn, calendarDate } from "@/client/lib/utils"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/client/components/ui/tooltip";
-import { CircleHelp } from "lucide-react";
 
-function CardHelp({ text }: { text: string }) {
-  return (
-    <TooltipProvider delayDuration={200}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label="Info"
-            className="ml-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground dark:border-muted-foreground/20 dark:bg-muted/40"
-          >
-            <CircleHelp className="h-3 w-3" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent
-          side="top"
-          className="max-w-[300px] whitespace-normal border bg-popover text-xs leading-relaxed text-popover-foreground shadow-md"
-        >
-          {text}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  );
-}
 
 type PeriodSeriesPoint = {
   periodStart: string;
@@ -185,12 +155,8 @@ export default function IncomeExpenseChart({
       <Card className={className}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg font-semibold">
-            {t("income_vs_expense")}{" "}
-            <CardHelp text={t("stats.help.income_vs_expense")} />
+            {t("income_vs_expense")}
           </CardTitle>
-          <CardDescription>
-            {t("income_vs_expense_description")}
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <Skeleton className="h-64 w-full" />
@@ -204,8 +170,7 @@ export default function IncomeExpenseChart({
       <Card className={className}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg font-semibold">
-            {t("income_vs_expense")}{" "}
-            <CardHelp text={t("stats.help.income_vs_expense")} />
+            {t("income_vs_expense")}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -219,12 +184,11 @@ export default function IncomeExpenseChart({
     <Card className={cn("flex h-full flex-col", className)}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg font-semibold">
-          {t("income_vs_expense")}{" "}
-          <CardHelp text={t("stats.help.income_vs_expense")} />
+          {t("income_vs_expense")}
         </CardTitle>
         <CardDescription>
-          {t("income_vs_expense_description")} • {displayCurrency} •{" "}
-          <span className="font-medium text-emerald-600">
+          {displayCurrency} •{" "}
+          <span className="font-medium text-positive">
             +
             {new Intl.NumberFormat(undefined, {
               style: "currency",
@@ -232,7 +196,7 @@ export default function IncomeExpenseChart({
             }).format(totalIncome)}
           </span>{" "}
           /{" "}
-          <span className="font-medium text-red-500">
+          <span className="font-medium text-negative">
             -
             {new Intl.NumberFormat(undefined, {
               style: "currency",

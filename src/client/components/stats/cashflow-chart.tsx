@@ -6,26 +6,8 @@ import { Skeleton } from "@/client/components/ui/skeleton"
 import { ErrorAlert } from "@/client/components/common/error-alert"
 import { useFetch } from "@/client/hooks/use-api"
 import { useTranslation } from "react-i18next"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/client/components/ui/tooltip"
-import { CircleHelp } from "lucide-react"
 import { DateTime } from "luxon"
 
-function CardHelp({ text }: { text: string }) {
-  return (
-    <TooltipProvider delayDuration={200}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button type="button" aria-label="Info" className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded-full border bg-background text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-muted/40 dark:border-muted-foreground/20 transition-colors shrink-0 shadow-sm">
-            <CircleHelp className="h-3 w-3" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="top" className="max-w-[300px] whitespace-normal text-xs leading-relaxed bg-popover text-popover-foreground border shadow-md">
-          {text}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  )
-}
 
 type PeriodSeriesPoint = {
   periodStart: string
@@ -81,8 +63,7 @@ export default function CashflowChart({
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("cashflow")} <CardHelp text={t("stats.help.cashflow")} /></CardTitle>
-          <CardDescription>{t("cashflow_description")}</CardDescription>
+          <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("cashflow")}</CardTitle>
         </CardHeader>
         <CardContent>
           <Skeleton className="h-64 w-full" />
@@ -95,7 +76,7 @@ export default function CashflowChart({
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("cashflow")} <CardHelp text={t("stats.help.cashflow")} /></CardTitle>
+          <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("cashflow")}</CardTitle>
         </CardHeader>
         <CardContent>
           <ErrorAlert error={error} />
@@ -121,10 +102,10 @@ export default function CashflowChart({
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("cashflow")} <CardHelp text={t("stats.help.cashflow")} /></CardTitle>
+        <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("cashflow")}</CardTitle>
         <CardDescription>
-          {t("cashflow_description")} • {period} •{" "}
-          <span className={totalNet >= 0 ? "text-emerald-600 font-medium" : "text-red-500 font-medium"}>
+          {period} •{" "}
+          <span className={totalNet >= 0 ? "text-positive font-medium" : "text-negative font-medium"}>
             {new Intl.NumberFormat(undefined, { style: "currency", currency: displayCurrency }).format(totalNet)}
           </span>{" "}
           {t("total_net")}

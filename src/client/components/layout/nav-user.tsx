@@ -60,7 +60,7 @@ export function NavUser({
             >
               <Avatar className="h-8 w-8 rounded-lg">
                 {/* <AvatarImage src={user.avatar} alt={user.username} /> */}
-                <AvatarFallback className="rounded-full border-dashed border-3">
+                <AvatarFallback className="rounded border-dashed border-3">
                   {session?.user?.name?.[0] ?? ""}
                 </AvatarFallback>
               </Avatar>

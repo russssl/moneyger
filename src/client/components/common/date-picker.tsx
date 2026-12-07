@@ -53,7 +53,7 @@ export default function DatePicker({ value, onChange, closeOnSelect = true, plac
           </Button>
         </PopoverTrigger>
         <PopoverContent
-          className="w-auto p-0 z-[100] pointer-events-auto rounded-lg border shadow-lg"
+          className="w-auto p-0 z-[100] pointer-events-auto rounded-lg border"
           align="start"
           onPointerDown={(e) => e.stopPropagation()}
           onPointerDownOutside={(e) => {

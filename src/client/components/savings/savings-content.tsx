@@ -1,221 +1,118 @@
-import { useEffect, useState } from "react";
-import { useFetch } from "@/client/hooks/use-api";
-import { type Wallet } from "@/server/db/wallet";
-import { useTranslation } from "react-i18next";
-import { Card, CardContent, CardHeader, CardTitle } from "@/client/components/ui/card";
-import { Target, TrendingUp } from "lucide-react";
-import { Progress } from "@/client/components/ui/progress";
-import { cn } from "@/client/lib/utils";
-import SavingsList from "@/client/components/savings/savings-list";
-import { Skeleton } from "@/client/components/ui/skeleton";
+import { Link } from "@tanstack/react-router"
+import { ArrowRight, PiggyBank } from "lucide-react"
+import { useState } from "react"
+import { useTranslation } from "react-i18next"
+import { ErrorAlert } from "@/client/components/common/error-alert"
+import { NoItems } from "@/client/components/common/no-items"
+import { Button } from "@/client/components/ui/button"
+import { Skeleton } from "@/client/components/ui/skeleton"
+import EditWalletModal from "@/client/components/wallets/edit-wallet-modal"
+import { useFetch } from "@/client/hooks/use-api"
+import { useWalletColors } from "@/client/hooks/use-wallet-colors"
+import { type Wallet } from "@/server/db/wallet"
 
-type ViewMode = "list" | "grid";
-const STORAGE_KEY = "savings-view-mode";
+type Savings = { wallets: Wallet[]; totalBalance: number; amountLeftToGoal: number; userMainCurrency: string | null }
 
-function getInitialViewMode(): ViewMode {
-  if (typeof window === "undefined") {
-    return "list";
-  }
-  const saved = localStorage.getItem(STORAGE_KEY);
-  return saved === "list" || saved === "grid" ? saved : "list";
+const money = (value: number, currency: string) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency }).format(value)
+
+const percent = (part: number, whole: number) => Math.round(Math.max(0, Math.min(1, part / whole)) * 100)
+
+/** One bar for all goals together: each wallet's share of the combined target, in its color. */
+function Total({ data }: { data: Savings }) {
+  const { t } = useTranslation("finances")
+  const color = useWalletColors()
+  const currency = data.userMainCurrency ?? "USD"
+  const goal = data.totalBalance + data.amountLeftToGoal
+  const { data: overview } = useFetch<{ wallets: { id: string; convertedBalance: number }[] }>("/api/stats/wallets", {
+    queryKey: ["stats", "wallets-overview"],
+  })
+  const saved = new Map(overview?.wallets.map((w) => [w.id, w.convertedBalance]))
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <p className="font-mono text-4xl font-medium tracking-tight">{money(data.totalBalance, currency)}</p>
+        <p className="text-sm text-muted-foreground">
+          {data.amountLeftToGoal > 0
+            ? t("savings_of_goal", { goal: money(goal, currency), left: money(data.amountLeftToGoal, currency) })
+            : t("all_goals_reached")}
+        </p>
+      </div>
+      {goal > 0 && (
+        <div className="flex h-3 w-full gap-px overflow-hidden bg-muted" role="img" aria-label={`${percent(data.totalBalance, goal)}% ${t("complete")}`}>
+          {data.wallets.map((wallet) => (
+            <span key={wallet.id} title={wallet.name} style={{ width: `${percent(saved.get(wallet.id) ?? 0, goal)}%`, backgroundColor: color(wallet.id) }} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Row({ wallet, onEdit }: { wallet: Wallet; onEdit: () => void }) {
+  const { t } = useTranslation("finances")
+  const color = useWalletColors()
+  const balance = Number(wallet.balance)
+  const goal = Number(wallet.savingAccountGoal ?? 0)
+
+  return (
+    <li className="flex items-center gap-4 border-b py-4">
+      <span aria-hidden className="w-1 self-stretch" style={{ backgroundColor: color(wallet.id) }} />
+      <button type="button" onClick={onEdit} className="min-w-0 flex-1 space-y-2 text-left">
+        <span className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <span className="truncate font-medium">{wallet.name}</span>
+          <span className="font-mono">
+            {money(balance, wallet.currency)}
+            {goal > 0 && <span className="text-muted-foreground"> / {money(goal, wallet.currency)}</span>}
+          </span>
+        </span>
+        {goal > 0 ? (
+          <>
+            <span className="block h-1.5 w-full bg-muted">
+              <span className="block h-full" style={{ width: `${percent(balance, goal)}%`, backgroundColor: color(wallet.id) }} />
+            </span>
+            <span className="flex justify-between text-xs text-muted-foreground">
+              <span>{percent(balance, goal)}% {t("complete")}</span>
+              <span>{balance >= goal ? t("goal_reached") : `${money(goal - balance, wallet.currency)} ${t("to_go")}`}</span>
+            </span>
+          </>
+        ) : (
+          <span className="block text-xs text-muted-foreground">{t("no_goal")}</span>
+        )}
+      </button>
+      <Button asChild variant="ghost" size="icon" className="shrink-0 text-muted-foreground">
+        <Link to="/transactions" search={{ walletId: wallet.id }} aria-label={t("show_details")}><ArrowRight className="h-4 w-4" /></Link>
+      </Button>
+    </li>
+  )
 }
 
 export default function SavingsPageContent() {
-  const { data, isLoading, refetch } = useFetch<{wallets: Wallet[], totalBalance: number, amountLeftToGoal: number, userMainCurrency: string | null}>("/api/savings");
-  const [savingsStats, setSavingsStats] = useState<{
-    totalSavings: number;
-    totalGoal: number;
-    progress: number;
-    count: number;
-    amountLeftToGoal: number;
-  } | null>(null);
-  const [viewMode] = useState<ViewMode>(getInitialViewMode);
+  const { t } = useTranslation("finances")
+  const { data, isLoading, error, refetch } = useFetch<Savings>("/api/savings")
+  const [editing, setEditing] = useState<string>()
 
-  useEffect(() => {
-    if (data) {
-      const savingsWallets = data.wallets.filter(w => w.isSavingAccount);
-      if (savingsWallets.length > 0) {
-        // Use API's converted values (already in user's main currency)
-        const totalSavings = data.totalBalance;
-        // Calculate total goal: current balance + amount left to goal
-        const totalGoal = totalSavings + data.amountLeftToGoal;
-        const progress = totalGoal > 0 ? Math.min((totalSavings / totalGoal) * 100, 100) : 0;
-        
-        setSavingsStats({
-          totalSavings,
-          totalGoal,
-          progress,
-          count: savingsWallets.length,
-          amountLeftToGoal: data.amountLeftToGoal,
-        });
-      } else {
-        setSavingsStats(null);
-      }
-    }
-  }, [data]);
-
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-6 w-32" />
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-baseline justify-between">
-              <div className="flex flex-col gap-1">
-                <Skeleton className="h-8 w-40" />
-                <Skeleton className="h-4 w-24" />
-              </div>
-              <div className="text-right">
-                <Skeleton className="h-4 w-12 mb-1" />
-                <Skeleton className="h-6 w-32" />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <div className="relative h-3 w-full overflow-hidden rounded-full bg-secondary">
-                <Skeleton className="h-full w-3/4 rounded-full" />
-              </div>
-              <div className="flex items-center justify-between">
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-4 w-24" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <div className={cn(
-          viewMode === "grid" 
-            ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" 
-            : "space-y-2"
-        )}>
-          {[1, 2].map((i) => (
-            <Card key={i}>
-              <CardContent className="p-4">
-                <div className={cn("flex w-full", viewMode === "grid" ? "flex-col gap-3 mb-3" : "items-center justify-between mb-3")}>
-                  <div className={cn("flex items-center gap-3", viewMode === "grid" && "flex-col text-center")}>
-                    <Skeleton className="h-10 w-10 rounded-md" />
-                    <div className="flex flex-col gap-1">
-                      <Skeleton className="h-5 w-32" />
-                      <Skeleton className="h-4 w-16" />
-                    </div>
-                  </div>
-                  <div className={cn("flex flex-col", viewMode === "grid" ? "items-center" : "items-end gap-1")}>
-                    <Skeleton className="h-6 w-24" />
-                    <Skeleton className="h-4 w-20" />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="relative h-2 w-full overflow-hidden rounded-full bg-secondary">
-                    <Skeleton className="h-full w-2/3 rounded-full" />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <Skeleton className="h-4 w-16" />
-                    <Skeleton className="h-4 w-20" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-    );
+  if (error) return <ErrorAlert error={error} />
+  if (isLoading || !data) return <Skeleton className="h-48 w-full" />
+  if (!data.wallets.length) {
+    return <NoItems icon={PiggyBank} title={t("no_savings_accounts")} description={t("no_savings_accounts_desc")} />
   }
 
-  const wallets = data?.wallets ?? [];
-  const userMainCurrency = data?.userMainCurrency ?? "USD";
-
   return (
-    <div className="space-y-4">
-      {savingsStats && savingsStats.count > 0 && (
-        <SavingsSummary 
-          stats={savingsStats} 
-          userMainCurrency={userMainCurrency}
-        />
-      )}
-      <SavingsList wallets={wallets} refetch={refetch} />
-    </div>
-  );
+    <>
+      {/* With one wallet the total would only repeat its row */}
+      {data.wallets.length > 1 && <Total data={data} />}
+      <ul className="border-t-2 border-foreground/80">
+        {data.wallets.map((wallet) => <Row key={wallet.id} wallet={wallet} onEdit={() => setEditing(wallet.id)} />)}
+      </ul>
+      <EditWalletModal
+        open={editing !== undefined}
+        onOpenChange={(open) => !open && setEditing(undefined)}
+        onSave={() => void refetch()}
+        id={editing}
+        onDelete={() => window.location.reload()}
+      />
+    </>
+  )
 }
-
-function SavingsSummary({ 
-  stats, 
-  userMainCurrency 
-}: { 
-  stats: { totalSavings: number; totalGoal: number; progress: number; count: number; amountLeftToGoal: number };
-  userMainCurrency: string;
-}) {
-  const { t } = useTranslation("finances");
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Target className="h-5 w-5 text-primary" />
-          {t("total_savings")}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="flex items-baseline justify-between">
-          <div className="flex flex-col gap-1">
-            <div className="text-xl sm:text-2xl font-bold">
-              {stats.totalSavings.toLocaleString("en-US", {
-                style: "currency",
-                currency: userMainCurrency
-              })}
-            </div>
-            <div className="text-xs sm:text-sm text-muted-foreground">
-              {stats.count} {t("saving_accounts")}
-            </div>
-          </div>
-          {stats.totalGoal > 0 && (
-            <div className="text-right">
-              <div className="text-xs sm:text-sm text-muted-foreground">{t("goal")}</div>
-              <div className="text-base sm:text-lg font-semibold">
-                {stats.totalGoal.toLocaleString("en-US", {
-                  style: "currency",
-                  currency: userMainCurrency
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-        {stats.totalGoal > 0 && (
-          <div className="space-y-2">
-            <Progress 
-              value={stats.totalSavings} 
-              max={stats.totalGoal}
-              className={cn(
-                "h-3",
-                stats.progress >= 100 && "bg-green-500/20 [&>div]:bg-green-500"
-              )}
-            />
-            <div className="flex items-center justify-between text-sm">
-              <span className={cn(
-                "text-muted-foreground",
-                stats.progress >= 100 && "text-green-600 font-medium"
-              )}>
-                {stats.progress.toFixed(1)}% {t("complete")}
-              </span>
-              <div className="flex items-center gap-2">
-                {stats.progress >= 100 ? (
-                  <span className="text-green-600 font-medium flex items-center gap-1">
-                    <TrendingUp className="h-4 w-4" />
-                    {t("all_goals_reached")}!
-                  </span>
-                ) : (
-                  <span className="text-xs text-muted-foreground">
-                    {t("remaining")}: {stats.amountLeftToGoal.toLocaleString("en-US", {
-                      style: "currency",
-                      currency: userMainCurrency
-                    })}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-

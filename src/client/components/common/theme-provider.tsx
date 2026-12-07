@@ -5,7 +5,7 @@ export type Theme = "dark" | "light" | "system"
 export type ColorScheme = "atelier" | "midnight" | "forest" | "rose" | "ocean" | "slate"
 
 export const COLOR_SCHEMES: { id: ColorScheme; label: string; accent: string; bg: string; bgDark: string }[] = [
-  { id: "atelier", label: "Atelier", accent: "oklch(65% 0.12 70)", bg: "#faf6f1", bgDark: "#1a1612" },
+  { id: "atelier", label: "Paper", accent: "oklch(30% 0 0)", bg: "#fcfcfc", bgDark: "#121212" },
   { id: "midnight", label: "Midnight", accent: "oklch(55% 0.14 265)", bg: "#f4f5f9", bgDark: "#111320" },
   { id: "forest", label: "Forest", accent: "oklch(50% 0.12 155)", bg: "#f5f8f4", bgDark: "#111a12" },
   { id: "rose", label: "Rose", accent: "oklch(60% 0.12 350)", bg: "#faf4f6", bgDark: "#1a1115" },

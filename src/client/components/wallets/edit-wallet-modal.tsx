@@ -1,3 +1,4 @@
+import { WALLET_COLORS } from "@/walletColors";
 import { useReducer, useState, useEffect, useMemo } from "react";
 import {
   Modal,
@@ -38,6 +39,7 @@ type WalletFormState = {
   isSavingAccount: boolean;
   savingAccountGoal: number | null;
   iconName: IconName | undefined;
+  color: string | undefined;
 };
 
 type WalletFormAction =
@@ -47,6 +49,7 @@ type WalletFormAction =
   | { type: "SET_IS_SAVING_ACCOUNT"; payload: boolean }
   | { type: "SET_SAVING_ACCOUNT_GOAL"; payload: number | null }
   | { type: "SET_ICON_NAME"; payload: IconName | undefined }
+  | { type: "SET_COLOR"; payload: string }
   | { type: "RESET"; payload: WalletFormState };
 
 const initialState: WalletFormState = {
@@ -56,6 +59,7 @@ const initialState: WalletFormState = {
   isSavingAccount: false,
   savingAccountGoal: null,
   iconName: undefined,
+  color: undefined,
 };
 
 function walletFormReducer(
@@ -65,6 +69,8 @@ function walletFormReducer(
   switch (action.type) {
   case "SET_WALLET_NAME":
     return { ...state, walletName: action.payload };
+  case "SET_COLOR":
+    return { ...state, color: action.payload };
   case "SET_CURRENCY":
     return { ...state, currency: action.payload };
   case "SET_BALANCE":
@@ -127,6 +133,7 @@ export default function EditWalletModal({
             isSavingAccount: walletData.isSavingAccount ?? false,
             savingAccountGoal: walletData.savingAccountGoal != null ? Number(walletData.savingAccountGoal) : null,
             iconName: walletData.iconName as IconName | undefined,
+            color: walletData.color ?? undefined,
           },
         });
         setIsInitialized(true);
@@ -144,6 +151,7 @@ export default function EditWalletModal({
             isSavingAccount: defaultIsSavingAccount,
             savingAccountGoal: null,
             iconName: undefined,
+            color: undefined,
           },
         });
         setIsInitialized(true);
@@ -181,6 +189,7 @@ export default function EditWalletModal({
       isSavingAccount: state.isSavingAccount,
       savingAccountGoal: state.savingAccountGoal ?? undefined,
       iconName: state.iconName ?? undefined,
+      color: state.color,
       ...(id ? {} : { balance: state.balance ?? undefined }),
     };
 
@@ -243,7 +252,7 @@ export default function EditWalletModal({
               <Skeleton className="h-4 w-28" />
               <div className="flex items-center justify-between">
                 <Skeleton className="h-4 w-48" />
-                <Skeleton className="h-6 w-11 rounded-full" />
+                <Skeleton className="h-6 w-11 rounded" />
               </div>
             </div>
             <Skeleton className="h-10 w-full sm:w-auto sm:min-w-28 sm:self-end mt-4" />
@@ -292,6 +301,22 @@ export default function EditWalletModal({
                 triggerPlaceholder={t("select_icon")}
                 modal={true}
               />
+            </div>
+            <div className="space-y-2">
+              <Label>{t("wallet_color")}</Label>
+              <div className="flex flex-wrap gap-2">
+                {WALLET_COLORS.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-label={option}
+                    aria-pressed={state.color === option}
+                    onClick={() => dispatch({ type: "SET_COLOR", payload: option })}
+                    className={`h-8 w-8 ${state.color === option ? "ring-2 ring-foreground ring-offset-2 ring-offset-background" : ""}`}
+                    style={{ backgroundColor: option }}
+                  />
+                ))}
+              </div>
             </div>
             {!id && (
               <div className="flex flex-col gap-2">

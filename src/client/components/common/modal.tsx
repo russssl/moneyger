@@ -127,7 +127,7 @@ const ModalTitle = ({ className, children, ...props }: ModalSectionProps) => {
 
 const ModalBody = ({ className, children, ...props }: ModalSectionProps) => {
   return (
-    <div className={cn("px-4 md:px-0 min-w-0 overflow-x-hidden", className)} {...props}>
+    <div className={cn("min-h-0 min-w-0 overflow-y-auto overflow-x-hidden px-0.5", className)} {...props}>
       {children}
     </div>
   )

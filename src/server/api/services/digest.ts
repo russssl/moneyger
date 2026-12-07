@@ -286,3 +286,26 @@ export async function getIncomeExpenseSeriesFromDigest(
     }),
   }));
 }
+
+/** Each wallet's balance at the end of each month (given as UTC month starts), valued at today's rate. */
+export async function getMonthlyWalletValues(userId: string, months: Date[], mainCurrency: string) {
+  const rows = await db
+    .select({ walletId: walletDigest.walletId, currency: wallets.currency, day: walletDigest.day, net: netSum })
+    .from(walletDigest)
+    .innerJoin(wallets, eq(walletDigest.walletId, wallets.id))
+    .where(eq(walletDigest.userId, userId))
+    .groupBy(walletDigest.walletId, wallets.currency, walletDigest.day);
+  const convert = await getConverter(mainCurrency);
+
+  return months.map((month) => {
+    const end = Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1);
+    const balances = new Map<string, { currency: string; net: number }>();
+    for (const row of rows) {
+      if (row.day.getTime() >= end) continue;
+      const entry = balances.get(row.walletId) ?? { currency: row.currency, net: 0 };
+      entry.net += Number(row.net);
+      balances.set(row.walletId, entry);
+    }
+    return Object.fromEntries([...balances].map(([id, b]) => [id, Number(convert(b.net, b.currency).toFixed(2))]));
+  });
+}
