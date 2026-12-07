@@ -15,6 +15,7 @@ export const user = pgTable("user", {
     .notNull(),
   twoFactorEnabled: boolean("two_factor_enabled").default(false),
   currency: text("currency").default("USD"),
+  payday: integer("payday"),
 });
 
 export const twoFactor = pgTable(

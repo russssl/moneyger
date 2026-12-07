@@ -18,6 +18,7 @@ export const {
   requestPasswordReset,
   resetPassword,
   updateUser,
+  changeEmail,
   getLastUsedLoginMethod,
   passkey,
 } = authClient

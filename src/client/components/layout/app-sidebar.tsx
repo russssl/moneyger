@@ -1,5 +1,5 @@
 import * as React from "react"
-import { LayoutDashboard, PiggyBank, ReceiptText } from "lucide-react"
+import { LayoutDashboard, PiggyBank, ReceiptText, BarChart3 } from "lucide-react"
 import { NavMain } from "@/client/components/layout/nav-main"
 import { NavUser } from "@/client/components/layout/nav-user"
 import AppLogo from "@/client/components/layout/app-logo"
@@ -30,6 +30,12 @@ const data = {
       title: "Savings",
       url: "/savings",
       icon: PiggyBank,
+      isActive: false,
+    },
+    {
+      title: "Statistics",
+      url: "/stats",
+      icon: BarChart3,
       isActive: false,
     },
   ],

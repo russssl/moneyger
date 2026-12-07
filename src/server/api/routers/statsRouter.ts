@@ -1,15 +1,17 @@
 import { Hono } from "hono";
 import { type AuthVariables } from "../authenticate";
 import { authenticated, getUserData } from "../authenticate";
-import { zValidator } from "@hono/zod-validator"
+import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { transactions } from "@/server/db/transaction";
 import { categories } from "@/server/db/category";
+import { wallets } from "@/server/db/wallet";
+import { user as userTable } from "@/server/db/user";
 import { and, eq, sql, gte, lte } from "drizzle-orm";
 import db from "@/server/db";
 import { getNetWorthForMonth } from "../services/spendingsService";
 import { calculateWalletTrends } from "../services/wallets";
-
+import * as Analytics from "../services/analyticsService";
 
 const statsRouter = new Hono<AuthVariables>();
 
@@ -23,60 +25,319 @@ statsRouter.get("/net-worth", authenticated, async (c) => {
     months.push(new Date(Date.UTC(now.getFullYear(), now.getMonth() - i, 1)));
   }
   const currency = user.currency ?? "USD";
-  const points = await Promise.all(months.map(async (d) => {
-    try {
-      const netWorth = await getNetWorthForMonth(user.id, d.getUTCMonth(), d.getUTCFullYear(), currency);
-      return { month: d.toISOString().slice(0, 7), netWorth };
-    } catch {
-      return { month: d.toISOString().slice(0, 7), netWorth: 0 };
-    }
-  }));
+  const points = await Promise.all(
+    months.map(async (d) => {
+      try {
+        const netWorth = await getNetWorthForMonth(
+          user.id,
+          d.getUTCMonth(),
+          d.getUTCFullYear(),
+          currency,
+        );
+        return { month: d.toISOString().slice(0, 7), netWorth };
+      } catch {
+        return { month: d.toISOString().slice(0, 7), netWorth: 0 };
+      }
+    }),
+  );
 
   return c.json(points);
 });
 
-statsRouter.get("/spendings", authenticated, zValidator(
-  "query",
-  z.object({
-    startDate: z.coerce.date().optional(),
-    endDate: z.coerce.date().optional(),
-    walletId: z.string().optional(),
-    category: z.string().optional(),
-  }),
-), async (c) => {
-  const { user } = await getUserData(c);
-  const { startDate, endDate, walletId, category } = c.req.valid("query");
+statsRouter.get(
+  "/spendings",
+  authenticated,
+  zValidator(
+    "query",
+    z.object({
+      startDate: z.coerce.date().optional(),
+      endDate: z.coerce.date().optional(),
+      walletId: z.string().optional(),
+      category: z.string().optional(),
+    }),
+  ),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { startDate, endDate, walletId, category } = c.req.valid("query");
+    const mainCurrency = user.currency ?? "USD";
 
+    // Group by category AND wallet currency so we can convert totals to the user's main currency
+    const spendingData = await db
+      .select({
+        category: categories.name,
+        currency: wallets.currency,
+        totalSpent: sql<number>`sum(${transactions.amount})`.as("totalSpent"),
+      })
+      .from(transactions)
+      .leftJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(wallets, eq(transactions.walletId, wallets.id))
+      .where(
+        and(
+          eq(transactions.userId, user.id),
+          eq(transactions.type, "expense"),
+          startDate
+            ? gte(transactions.transaction_date, new Date(startDate))
+            : undefined,
+          endDate
+            ? lte(transactions.transaction_date, new Date(endDate))
+            : undefined,
+          walletId ? eq(transactions.walletId, walletId) : undefined,
+          category ? eq(transactions.categoryId, category) : undefined,
+        ),
+      )
+      .groupBy(categories.id, categories.name, wallets.currency);
 
-  const spendingData = await db.select({
-    category: categories.name,
-    totalSpent: sql<number>`sum(${transactions.amount})`.as("totalSpent"),
-  })
-    .from(transactions)
-    .leftJoin(categories, eq(transactions.categoryId, categories.id))
-    .where(and(
-      eq(transactions.userId, user.id),
-      eq(transactions.type, "expense"),
-      startDate ? gte(transactions.transaction_date, new Date(startDate)) : undefined,
-      endDate ? lte(transactions.transaction_date, new Date(endDate)) : undefined,
-      walletId ? eq(transactions.walletId, walletId) : undefined,
-      category ? eq(transactions.categoryId, category) : undefined,
-    ))
-    .groupBy(categories.id, categories.name);
+    // Convert each per-currency total into main currency, then aggregate back per category
+    const converted = new Map<string, number>();
+    for (const row of spendingData) {
+      const fromCurrency = row.currency ?? mainCurrency;
+      const rate =
+        fromCurrency === mainCurrency
+          ? 1
+          : await Analytics.getConversionRate(fromCurrency, mainCurrency);
+      const cat = row.category ?? "Uncategorized";
+      converted.set(
+        cat,
+        (converted.get(cat) ?? 0) + Number(row.totalSpent ?? 0) * rate,
+      );
+    }
 
-  return c.json(spendingData);
-});
+    const result = Array.from(converted, ([category, totalSpent]) => ({
+      category,
+      totalSpent: Number(totalSpent.toFixed(2)),
+    }));
+    return c.json(result);
+  },
+);
 
 statsRouter.get(
   "/trends",
   authenticated,
-  zValidator("query", z.object({ days: z.coerce.number().min(1).max(365).default(30) })),
+  zValidator(
+    "query",
+    z.object({ days: z.coerce.number().min(1).max(365).default(30) }),
+  ),
   async (c) => {
     const { user } = await getUserData(c);
     const { days } = c.req.valid("query");
     const currency = user.currency ?? "USD";
     const trends = await calculateWalletTrends(user.id, currency, days);
     return c.json(trends);
+  },
+);
+
+// 2.1 Global Financial Snapshot
+statsRouter.get(
+  "/snapshot",
+  authenticated,
+  zValidator(
+    "query",
+    z.object({
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
+      walletId: z.string().optional(),
+    }),
+  ),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { from, to } = c.req.valid("query");
+    const currency = user.currency ?? "USD";
+    const f = from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const t = to ?? new Date();
+    const data = await Analytics.getGlobalSnapshot(user.id, currency, f, t);
+    return c.json(data);
+  },
+);
+
+// 2.2 Wallet Overview
+statsRouter.get("/wallets", authenticated, async (c) => {
+  const { user } = await getUserData(c);
+  const currency = user.currency ?? "USD";
+  return c.json(await Analytics.getWalletOverview(user.id, currency));
+});
+
+// 2.3 Category Overview
+statsRouter.get(
+  "/categories",
+  authenticated,
+  zValidator(
+    "query",
+    z.object({
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
+      walletId: z.string().optional(),
+    }),
+  ),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { from, to, walletId } = c.req.valid("query");
+    const currency = user.currency ?? "USD";
+    const f = from ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const t = to ?? new Date();
+    return c.json(
+      await Analytics.getCategoryOverview(user.id, f, t, walletId, currency),
+    );
+  },
+);
+
+// 2.4 Time Overview
+statsRouter.get(
+  "/time",
+  authenticated,
+  zValidator(
+    "query",
+    z.object({
+      period: z.enum(["day", "week", "month"]).default("month"),
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
+      walletId: z.string().optional(),
+    }),
+  ),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { period, from, to, walletId } = c.req.valid("query");
+    const currency = user.currency ?? "USD";
+    const f = from ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const t = to ?? new Date();
+    return c.json(
+      await Analytics.getTimeOverview(
+        user.id,
+        period as never,
+        f,
+        t,
+        currency,
+        walletId,
+      ),
+    );
+  },
+);
+
+// 3.1-3.5 Advanced Analytics
+statsRouter.get(
+  "/analytics/spending",
+  authenticated,
+  zValidator(
+    "query",
+    z.object({
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
+      walletId: z.string().optional(),
+    }),
+  ),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { from, to, walletId } = c.req.valid("query");
+    const currency = user.currency ?? "USD";
+    const f = from ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const t = to ?? new Date();
+    return c.json(
+      await Analytics.getSpendingAnalytics(user.id, f, t, currency, walletId),
+    );
+  },
+);
+statsRouter.get(
+  "/analytics/income",
+  authenticated,
+  zValidator(
+    "query",
+    z.object({
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
+      walletId: z.string().optional(),
+    }),
+  ),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { from, to, walletId } = c.req.valid("query");
+    const currency = user.currency ?? "USD";
+    const f = from ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const t = to ?? new Date();
+    return c.json(
+      await Analytics.getIncomeAnalytics(user.id, f, t, currency, walletId),
+    );
+  },
+);
+statsRouter.get(
+  "/analytics/cashflow",
+  authenticated,
+  zValidator(
+    "query",
+    z.object({
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
+      walletId: z.string().optional(),
+    }),
+  ),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { from, to, walletId } = c.req.valid("query");
+    const currency = user.currency ?? "USD";
+    const f = from ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const t = to ?? new Date();
+    return c.json(
+      await Analytics.getCashFlowAnalytics(user.id, f, t, currency, walletId),
+    );
+  },
+);
+statsRouter.get(
+  "/analytics/behavioral",
+  authenticated,
+  zValidator(
+    "query",
+    z.object({
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
+      walletId: z.string().optional(),
+    }),
+  ),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { from, to, walletId } = c.req.valid("query");
+    const currency = user.currency ?? "USD";
+    const f = from ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const t = to ?? new Date();
+    const dbUser = await db.query.user.findFirst({
+      where: eq(userTable.id, user.id),
+      columns: { payday: true },
+    });
+    return c.json(
+      await Analytics.getBehavioralAnalytics(
+        user.id,
+        f,
+        t,
+        walletId,
+        dbUser?.payday ?? null,
+        currency,
+      ),
+    );
+  },
+);
+statsRouter.get(
+  "/analytics/health",
+  authenticated,
+  zValidator(
+    "query",
+    z.object({
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
+      walletId: z.string().optional(),
+    }),
+  ),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { from, to, walletId } = c.req.valid("query");
+    const currency = user.currency ?? "USD";
+    const f = from ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const t = to ?? new Date();
+    return c.json(
+      await Analytics.getFinancialHealthIndicators(
+        user.id,
+        f,
+        t,
+        currency,
+        walletId,
+      ),
+    );
   },
 );
 

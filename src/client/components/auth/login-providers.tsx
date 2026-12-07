@@ -236,7 +236,12 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
   const [oidcConfig, setOidcConfig] = useState<{ enabled: boolean; name: string; providerId: string } | null>(() => {
     if (typeof window !== "undefined") {
       const w = window as unknown as { __OIDC_CONFIG__?: { enabled: boolean; name: string; providerId: string } }
-      if (w.__OIDC_CONFIG__) return w.__OIDC_CONFIG__
+      // Only trust the server-injected config when it is actually enabled. The inline value is
+      // baked into the cached HTML at server startup, so it can be stale/disabled (e.g. the
+      // server booted before OIDC env was available). Returning null here lets the effect below
+      // fall back to the authoritative /api/oidc-config endpoint instead of permanently hiding
+      // the button based on a stale inline value.
+      if (w.__OIDC_CONFIG__?.enabled) return w.__OIDC_CONFIG__
     }
     return null
   })

@@ -6,6 +6,7 @@ import PagesHeader from "@/client/components/layout/pages-header"
 import TotalBalance from "@/client/components/wallets/total-balance"
 import { TransactionList } from "@/client/components/transactions/transaction-list"
 import NetWorthChart from "@/client/components/stats/net-worth-chart"
+import IncomeExpenseChart from "@/client/components/stats/income-expense-chart"
 import { Navigate } from "@tanstack/react-router"
 import { AppLayout } from "@/client/components/app-layout"
 
@@ -62,8 +63,11 @@ function DashboardPage() {
                 <TransactionList />
               </div>
             </div>
-            <div className="lg:col-span-12">
-              <NetWorthChart />
+            <div className="lg:col-span-6 flex">
+              <NetWorthChart className="w-full" />
+            </div>
+            <div className="lg:col-span-6 flex">
+              <IncomeExpenseChart className="w-full" />
             </div>
           </section>
         </main>

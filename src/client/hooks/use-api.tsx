@@ -92,6 +92,9 @@ export function useFetch<T>(
   options?: {
     queryKey?: QueryKey;
     query?: Record<string, any>;
+    enabled?: boolean;
+    staleTime?: number;
+    gcTime?: number;
   }
 ) {
   const { data, isLoading, error, refetch } = useQuery<T | null>({
@@ -106,7 +109,9 @@ export function useFetch<T>(
       }
       return response.json() as Promise<T | null>
     },
-    enabled: !!url,
+    enabled: (!!url && options?.enabled !== false),
+    staleTime: options?.staleTime ?? 30_000,
+    gcTime: options?.gcTime ?? 5 * 60_000,
   })
 
   return { 

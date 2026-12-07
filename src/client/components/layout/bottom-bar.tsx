@@ -32,7 +32,7 @@ export function BottomBar({ updateList }: { updateList: () => void }) {
             <div className="relative flex justify-center items-center mx-4 -mt-[50%]">
               <BottomBarActionButton updateList={updateList}/>
             </div>
-            <Link to="/dashboard" className={itemStyle}>
+            <Link to="/stats" className={itemStyle}>
               <ChartLine className="h-5 w-5" />
               <span className="text-[10px] mt-0.5 font-medium">Stats</span>
             </Link>

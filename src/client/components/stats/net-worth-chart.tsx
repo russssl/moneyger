@@ -6,6 +6,26 @@ import { ErrorAlert } from "@/client/components/common/error-alert"
 import { useFetch } from "@/client/hooks/use-api"
 import { StatCard, StatCardLabel, StatCardValue, StatCardDelta } from "@/client/components/ui/stat-card"
 import { useTranslation } from "react-i18next"
+import { cn } from "@/client/lib/utils"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/client/components/ui/tooltip"
+import { CircleHelp } from "lucide-react"
+
+function CardHelp({ text }: { text: string }) {
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button" aria-label="Info" className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded-full border bg-background text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-muted/40 dark:border-muted-foreground/20 transition-colors shrink-0 shadow-sm">
+            <CircleHelp className="h-3 w-3" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-[300px] whitespace-normal text-xs leading-relaxed bg-popover text-popover-foreground border shadow-md">
+          {text}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  )
+}
 
 type NetWorthPoint = {
   month: string
@@ -33,7 +53,7 @@ export default function NetWorthChart({ className }: { className?: string | unde
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="text-lg font-semibold">{t("net_worth_over_time")}</CardTitle>
+          <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("net_worth_over_time")} <CardHelp text={t("stats.help.net_worth")} /></CardTitle>
           <CardDescription>{t("net_worth_description")}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -47,7 +67,7 @@ export default function NetWorthChart({ className }: { className?: string | unde
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="text-lg font-semibold">{t("net_worth_over_time")}</CardTitle>
+          <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("net_worth_over_time")} <CardHelp text={t("stats.help.net_worth")} /></CardTitle>
         </CardHeader>
         <CardContent>
           <ErrorAlert error={error} />
@@ -73,12 +93,12 @@ export default function NetWorthChart({ className }: { className?: string | unde
     delta === undefined ? undefined : delta > 0 ? "up" : delta < 0 ? "down" : "flat"
 
   return (
-    <Card className={className}>
+    <Card className={cn("h-full flex flex-col", className)}>
       <CardHeader>
-        <CardTitle className="text-lg font-semibold">{t("net_worth_over_time")}</CardTitle>
+        <CardTitle className="text-lg font-semibold flex items-center gap-2">{t("net_worth_over_time")} <CardHelp text={t("stats.help.net_worth")} /></CardTitle>
         <CardDescription>{t("net_worth_description")}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent className="space-y-6 flex-1 flex flex-col">
         {chartData.length > 0 && latest && (
           <StatCard className="border-0 p-0 shadow-none gap-1.5">
             <StatCardLabel>{t("current_net_worth")}</StatCardLabel>
@@ -106,10 +126,10 @@ export default function NetWorthChart({ className }: { className?: string | unde
         {chartData.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("no_data_yet")}</p>
         ) : (
-          <ChartContainer config={chartConfig} className="aspect-auto h-64 w-full">
+          <ChartContainer config={chartConfig} className="h-64 w-full flex-1">
             <LineChart accessibilityLayer data={chartData} margin={{ left: 12, right: 12 }}>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
+              <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} fontSize={11} />
               <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
               <Line dataKey="netWorth" type="monotone" stroke="var(--color-netWorth)" strokeWidth={2} dot={false} />
             </LineChart>

@@ -9,6 +9,7 @@ import { type NewTransaction, transactions } from "@/server/db/transaction";
 import {  wallets } from "@/server/db/wallet";
 import { categories } from "@/server/db/category";
 import { getCurrentExchangeRate } from "../services/wallets";
+import { adjustBalances } from "../services/balances";
 import { type NewTransfer, transfers } from "@/server/db/transfer";
 import { HTTPException } from "hono/http-exception";
 import { incrementDigest, incrementDigestForTransfer } from "../services/digest";
@@ -178,13 +179,7 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
 
 
     if (type !== "transfer") {
-      const balance = type === "income" ? Number(wallet.balance) + amount : Number(wallet.balance) - amount; 
-      await tx.update(wallets).set({
-        balance: String(balance),
-      }).where(and(
-        eq(wallets.id, walletId),
-        eq(wallets.userId, user.id),
-      )).execute();
+      await adjustBalances(tx, user.id, [[walletId, type === "income" ? amount : -amount]]);
       await incrementDigest(tx, { walletId, userId: user.id, amount, type, transaction_date }, 1);
       return transaction;
     }
@@ -204,8 +199,6 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
       throw new HTTPException(404, { message: "We couldn't find one of the wallets needed for this transfer." });
     }
 
-    let newSourceBalance, newDestinationBalance;
-
     const transfer: NewTransfer = {
       userId: user.id,
       transactionId: transaction.id,
@@ -215,38 +208,17 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
       amountReceived: String(amount),
       exchangeRate: "1",
     }
-    if (wallet.currency === destinationWallet.currency) {
-      newSourceBalance = Number(wallet.balance) - amount;
-      newDestinationBalance = Number(destinationWallet.balance) + amount;
-      
-      transfer.exchangeRate = "1";
-      transfer.amountReceived = String(amount);
-      transfer.amountSent = String(amount);
-    } else {
+    if (wallet.currency !== destinationWallet.currency) {
       const exchangeRateData = await getCurrentExchangeRate(wallet.currency, destinationWallet.currency);
-      newSourceBalance = Number(wallet.balance) - amount;
-      newDestinationBalance = Number(destinationWallet.balance) + amount * exchangeRateData.rate;
-
       transfer.exchangeRate = String(exchangeRateData.rate);
       transfer.amountReceived = String(amount * exchangeRateData.rate);
-      transfer.amountSent = String(amount);
     }
 
-    await Promise.all([
-      tx.update(wallets).set({
-        balance: String(newSourceBalance),
-      }).where(and(
-        eq(wallets.id, walletId),
-        eq(wallets.userId, user.id),
-      )).execute(),
-      tx.update(wallets).set({
-        balance: String(newDestinationBalance),
-      }).where(and(
-        eq(wallets.id, toWalletId),
-        eq(wallets.userId, user.id),
-      )).execute(),
-      tx.insert(transfers).values(transfer).execute(),
+    await adjustBalances(tx, user.id, [
+      [walletId, -amount],
+      [toWalletId, Number(transfer.amountReceived)],
     ]);
+    await tx.insert(transfers).values(transfer).execute();
     await incrementDigestForTransfer(tx, walletId, toWalletId, user.id, transaction_date, 1);
 
     return transaction;
@@ -268,12 +240,11 @@ async (c) => {
   const { amount, transaction_date, description, categoryId } = c.req.valid("json");
   
   const transactionData = await db.transaction(async (tx) => {
-    const transaction = await tx.query.transactions.findFirst({
-      where: and(
-        eq(transactions.id, id),
-        eq(transactions.userId, user.id),
-      ),
-    });
+    // Row lock: a concurrent edit or delete waits, then sees the committed amount
+    const [transaction] = await tx.select().from(transactions).where(and(
+      eq(transactions.id, id),
+      eq(transactions.userId, user.id),
+    )).for("update");
     if (!transaction) {
       throw new HTTPException(404, { message: "We couldn't find that transaction." });
     }
@@ -326,12 +297,7 @@ async (c) => {
         throw new HTTPException(400, { message: "Invalid transaction type." });
       }
 
-      await tx.update(wallets).set({
-        balance: String(Number(wallet.balance) + balanceAdjustment),
-      }).where(and(
-        eq(wallets.id, transaction.walletId),
-        eq(wallets.userId, user.id),
-      )).execute();
+      await adjustBalances(tx, user.id, [[transaction.walletId, balanceAdjustment]]);
       // digest: revert old, apply new (handles date/amount changes)
       await incrementDigest(tx, { walletId: transaction.walletId, userId: user.id, amount: transaction.amount, type: transaction.type, transaction_date: transaction.transaction_date }, -1);
       await incrementDigest(tx, { walletId: updatedTransaction.walletId, userId: user.id, amount: updatedTransaction.amount, type: updatedTransaction.type, transaction_date: updatedTransaction.transaction_date }, 1);
@@ -362,9 +328,6 @@ async (c) => {
       }
 
       // Revert old transfer, then apply new amount with current exchange rate
-      const interimFromBalance = Number(fromWallet.balance) + Number(transfer.amountSent);
-      const interimToBalance = Number(toWallet.balance) - Number(transfer.amountReceived);
-
       let newExchangeRate = "1";
       let newAmountReceived = String(amount);
       const newAmountSent = String(amount);
@@ -374,22 +337,15 @@ async (c) => {
         newAmountReceived = String(amount * exchangeRateData.rate);
       }
 
-      const finalFromBalance = interimFromBalance - Number(newAmountSent);
-      const finalToBalance = interimToBalance + Number(newAmountReceived);
-
-      await Promise.all([
-        tx.update(wallets).set({
-          balance: String(finalFromBalance),
-        }).where(and(eq(wallets.id, transfer.fromWalletId), eq(wallets.userId, user.id))).execute(),
-        tx.update(wallets).set({
-          balance: String(finalToBalance),
-        }).where(and(eq(wallets.id, transfer.toWalletId), eq(wallets.userId, user.id))).execute(),
-        tx.update(transfers).set({
-          amountSent: newAmountSent,
-          amountReceived: newAmountReceived,
-          exchangeRate: newExchangeRate,
-        }).where(and(eq(transfers.transactionId, transaction.id), eq(transfers.userId, user.id))).execute(),
+      await adjustBalances(tx, user.id, [
+        [transfer.fromWalletId, Number(transfer.amountSent) - Number(newAmountSent)],
+        [transfer.toWalletId, Number(newAmountReceived) - Number(transfer.amountReceived)],
       ]);
+      await tx.update(transfers).set({
+        amountSent: newAmountSent,
+        amountReceived: newAmountReceived,
+        exchangeRate: newExchangeRate,
+      }).where(and(eq(transfers.transactionId, transaction.id), eq(transfers.userId, user.id))).execute();
       // digest: revert old transfer (old date/amount) and apply new
       await incrementDigestForTransfer(tx, transfer.fromWalletId, transfer.toWalletId, user.id, new Date(transaction.transaction_date ?? new Date()), -1);
       await incrementDigestForTransfer(tx, transfer.fromWalletId, transfer.toWalletId, user.id, new Date(updatedTransaction.transaction_date ?? new Date()), 1);
@@ -414,12 +370,11 @@ transactionsRouter.delete("/:id", authenticated, zValidator("param", z.object({
   const { id } = c.req.valid("param");
 
   const transaction = await db.transaction(async (tx) => {
-    const transaction = await tx.query.transactions.findFirst({
-      where: and(
-        eq(transactions.id, id),
-        eq(transactions.userId, user.id),
-      ),
-    });
+    // Row lock: a concurrent edit or delete waits, then sees the committed amount
+    const [transaction] = await tx.select().from(transactions).where(and(
+      eq(transactions.id, id),
+      eq(transactions.userId, user.id),
+    )).for("update");
 
     if (!transaction) {
       throw new HTTPException(404, { message: "We couldn't find that transaction." });
@@ -438,13 +393,13 @@ transactionsRouter.delete("/:id", authenticated, zValidator("param", z.object({
 
     if (transaction.type !== "transfer") {
 
-      const balance = transaction.type === "income" ? Number(wallet.balance) - Number(transaction.amount) : Number(wallet.balance) + Number(transaction.amount);
-      await tx.update(wallets).set({
-        balance: String(balance),
-      }).where(and(
-        eq(wallets.id, transaction.walletId),
-        eq(wallets.userId, user.id),
-      )).execute();
+      // Removing an income or adjustment must decrease the balance (mirror of create);
+      // removing an expense increases it back.
+      const reversal =
+        transaction.type === "income" || transaction.type === "adjustment"
+          ? -Number(transaction.amount)
+          : Number(transaction.amount);
+      await adjustBalances(tx, user.id, [[transaction.walletId, reversal]]);
 
       await incrementDigest(tx, { walletId: transaction.walletId, userId: user.id, amount: transaction.amount, type: transaction.type, transaction_date: transaction.transaction_date }, -1);
 
@@ -477,33 +432,20 @@ transactionsRouter.delete("/:id", authenticated, zValidator("param", z.object({
       throw new HTTPException(404, { message: "We couldn't find the destination wallet for this transfer." });
     }
 
-    const sourceBalance = Number(wallet.balance) + Number(transfer.amountSent);
-    const destinationBalance = Number(destinationWallet.balance) - Number(transfer.amountReceived);
-
     await incrementDigestForTransfer(tx, transfer.fromWalletId, transfer.toWalletId, user.id, new Date(transaction.transaction_date ?? new Date()), -1);
 
-    await Promise.all([
-      tx.update(wallets).set({
-        balance: String(sourceBalance),
-      }).where(and(
-        eq(wallets.id, transaction.walletId),
-        eq(wallets.userId, user.id),
-      )).execute(),
-      tx.update(wallets).set({
-        balance: String(destinationBalance),
-      }).where(and(
-        eq(wallets.id, transfer.toWalletId),
-        eq(wallets.userId, user.id),
-      )).execute(),
-      tx.delete(transfers).where(and(
-        eq(transfers.transactionId, transaction.id),
-        eq(transfers.userId, user.id),
-      )).execute(),
-      tx.delete(transactions).where(and(
-        eq(transactions.id, transaction.id),
-        eq(transactions.userId, user.id),
-      )).execute(),
+    await adjustBalances(tx, user.id, [
+      [transaction.walletId, Number(transfer.amountSent)],
+      [transfer.toWalletId, -Number(transfer.amountReceived)],
     ]);
+    await tx.delete(transfers).where(and(
+      eq(transfers.transactionId, transaction.id),
+      eq(transfers.userId, user.id),
+    )).execute();
+    await tx.delete(transactions).where(and(
+      eq(transactions.id, transaction.id),
+      eq(transactions.userId, user.id),
+    )).execute();
 
     return transaction;
   });

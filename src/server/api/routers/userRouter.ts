@@ -59,12 +59,12 @@ userRouter.post("/setPassword", authenticated, createRateLimiter("sensitive"), z
 const ALLOWED_CURRENCIES = ["USD", "EUR", "GBP", "JPY", "PLN", "CHF", "UAH", "CZK"] as const;
 
 userRouter.post("/", authenticated, zValidator("json", z.object({
-  email: z.string().email().optional(),
   currency: z.string().optional().refine((v) => !v || (ALLOWED_CURRENCIES as readonly string[]).includes(v), { message: `Currency must be one of: ${ALLOWED_CURRENCIES.join(", ")}` }),
+  payday: z.number().int().min(1).max(31).nullable().optional(),
 })), async (c) => {
   const { user } = await getUserData(c);
 
-  const { email, currency } = c.req.valid("json");
+  const { currency, payday } = c.req.valid("json");
 
   const userData = await db.query.user.findFirst({
     where: eq(users.id, user.id),
@@ -74,27 +74,12 @@ userRouter.post("/", authenticated, zValidator("json", z.object({
     return c.json({ error: "User not found" }, 400);
   }
 
-  if (typeof email !== "undefined" && email.toLowerCase() !== userData.email.toLowerCase()) {
-    const existing = await db.query.user.findFirst({ where: eq(users.email, email.toLowerCase()) });
-    if (existing) {
-      return c.json({ error: "Email already in use" }, 409);
-    }
-  }
-
   const updateData: Record<string, unknown> = {};
-  if (typeof email !== "undefined") updateData.email = email.toLowerCase();
   if (typeof currency !== "undefined") updateData.currency = currency;
+  if (typeof payday !== "undefined") updateData.payday = payday;
 
   if (Object.keys(updateData).length > 0) {
-    try {
-      await db.update(users).set(updateData).where(eq(users.id, user.id)).execute();
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "";
-      if (msg.includes("unique") || msg.includes("duplicate") || msg.includes("user_email_unique")) {
-        return c.json({ error: "Email already in use" }, 409);
-      }
-      throw e;
-    }
+    await db.update(users).set(updateData).where(eq(users.id, user.id)).execute();
   }
 
   return c.json({ message: "User updated successfully" });

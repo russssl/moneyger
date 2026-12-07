@@ -6,6 +6,7 @@ import { redis } from "@/server/api/cache/cache";
 import { type Wallet, wallets } from "@/server/db/wallet";
 import { DateTime } from "luxon";
 import { walletDigest } from "@/server/db/digest";
+import { getTransferNets } from "./digest";
 
 /**
  * class to interact with exchange rate API
@@ -268,6 +269,8 @@ export async function calculateTotalBalance(userId: string, userMainCurrency: st
   const netByWallet = new Map<string, number>();
   for (const r of perWalletNets) netByWallet.set(r.walletId, Number(r.net ?? 0));
 
+  const transferNets = await getTransferNets(userId, new Date(cutoff.getTime() + 1));
+
   const allWallets = await db.query.wallets.findMany({
     where: and(eq(wallets.userId, userId), isSavingAccount ? eq(wallets.isSavingAccount, true) : undefined),
     orderBy: (wallets, { asc }) => [asc(wallets.name)],
@@ -276,7 +279,7 @@ export async function calculateTotalBalance(userId: string, userMainCurrency: st
   let totalBalance = 0;
   const resWallets: WalletWithTransactions[] = [];
   for (const w of allWallets) {
-    const net = netByWallet.get(w.id) ?? 0;
+    const net = (netByWallet.get(w.id) ?? 0) + (transferNets.get(w.id) ?? 0);
     const rate = await getRate(w.currency);
     totalBalance += net * rate;
     resWallets.push({ ...w, balance: String(net), transactions: [] as Transaction[] });

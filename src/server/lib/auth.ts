@@ -85,6 +85,10 @@ export const auth = betterAuth({
     ...(process.env.NODE_ENV !== "production" ? ["http://localhost:5173", "http://localhost:5174"] : []),
   ],
   user: {
+    // The address only changes once the link sent to the new one is opened
+    changeEmail: {
+      enabled: true,
+    },
     additionalFields: {
       currency: {
         type: "string",
