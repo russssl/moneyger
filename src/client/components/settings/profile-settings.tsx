@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { User as UserIcon } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/client/components/ui/card";
 import { Label } from "@/client/components/ui/label";
 import { Input } from "@/client/components/ui/input";
@@ -48,38 +47,42 @@ export default function ProfileSettings({...props}) {
 
   const saveBasicSettings = async () => {
     if (!userSettings) return;
-    await saveUserSettingsMutation({
-      payday: payday === "not_set" ? null : Number(payday),
-    });
-    if (name !== (userSettings.name ?? "") && name) {
-      await updateUser({
-        name,
+    try {
+      await saveUserSettingsMutation({
+        payday: payday === "not_set" ? null : Number(payday),
       });
-    }
-    if (email.toLowerCase() !== userSettings.email.toLowerCase()) {
-      const { error: emailError } = await changeEmail({ newEmail: email, callbackURL: "/settings" });
-      if (emailError) {
-        toast.error(emailError.message ?? t("email_change_failed"));
-        throw new Error(emailError.message);
+      if (name !== (userSettings.name ?? "") && name) {
+        await updateUser({
+          name,
+        });
       }
-      toast.info(t("email_change_sent", { email }));
-      setEmail(userSettings.email);
-    }
-    const currentLocale = document.cookie
-      .split("; ")
-      .find(row => row.startsWith("locale="))
-      ?.split("=")[1] ?? "en";
-    if (language !== currentLocale) {
-      document.cookie = `locale=${language}; path=/; max-age=31536000`;
-      window.location.reload();
+      if (email.toLowerCase() !== userSettings.email.toLowerCase()) {
+        const { error: emailError } = await changeEmail({ newEmail: email, callbackURL: "/settings" });
+        if (emailError) {
+          toast.error(emailError.message ?? t("email_change_failed"));
+          throw new Error(emailError.message);
+        }
+        toast.info(t("email_change_sent", { email }));
+        setEmail(userSettings.email);
+      }
+      const currentLocale = document.cookie
+        .split("; ")
+        .find(row => row.startsWith("locale="))
+        ?.split("=")[1] ?? "en";
+      if (language !== currentLocale) {
+        document.cookie = `locale=${language}; path=/; max-age=31536000`;
+        window.location.reload();
+      }
+      toast.success(t("settings_saved"));
+    } catch (saveError) {
+      toast.error(saveError instanceof Error ? saveError.message : t("settings_save_failed"));
     }
   }
 
   return (
-    <Card {...props} className="w-full sm:max-w-md">
+    <Card {...props} className="w-full">
       <CardHeader>
         <CardTitle className="flex items-center">
-          <UserIcon className="h-5 w-5 mr-2" />
           {t("profile")}
         </CardTitle>
         <CardDescription>{t("profile_description")}</CardDescription>
@@ -175,7 +178,6 @@ export default function ProfileSettings({...props}) {
           onClick={async () => {
             await saveBasicSettings();
           }}
-          toastText="Settings saved successfully"
           loading={isPending || isLoading}
           disabled={isPending || isLoading}
         >

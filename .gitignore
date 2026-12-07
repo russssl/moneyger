@@ -38,3 +38,5 @@ yarn-error.log*
 
 ## TODO files
 TODO.md
+# local Claude Code config
+.claude/

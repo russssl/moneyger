@@ -1,10 +1,11 @@
 import { useState } from "react"
+import { QRCodeSVG } from "qrcode.react"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/client/components/ui/card"
 import { Button } from "@/client/components/ui/button"
 import { Input } from "@/client/components/ui/input"
 import { Label } from "@/client/components/ui/label"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/client/components/ui/input-otp"
-import { Shield, ShieldCheck, ShieldAlert, Copy, Check, Lock, QrCode, KeyRound } from "lucide-react"
+import { ShieldCheck, ShieldAlert, Copy, Check, Lock, QrCode, KeyRound } from "lucide-react"
 import { authClient } from "@/client/hooks/auth-client"
 import { useAuth } from "@/client/hooks/use-auth"
 import { useQueryClient } from "@tanstack/react-query"
@@ -127,10 +128,9 @@ export default function TwoFactorSettings() {
 
   return (
     <>
-      <Card className="sm:max-w-md">
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center">
-            <Shield className="h-5 w-5 mr-2" />
             {t("two_factor_authentication")}
           </CardTitle>
           <CardDescription>{t("two_factor_description")}</CardDescription>
@@ -297,11 +297,8 @@ export default function TwoFactorSettings() {
                   <p className="text-sm font-medium">{t("scan_qr_code_with_app")}</p>
                   {totpURI && (
                     <div className="flex justify-center p-3 bg-white rounded-lg border">
-                      <img
-                        src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(totpURI)}`}
-                        alt="2FA QR code"
-                        className="h-[180px] w-[180px]"
-                      />
+                      {/* Drawn locally: the URI holds the 2FA secret and must not leave the browser */}
+                      <QRCodeSVG value={totpURI} size={180} title="2FA QR code" />
                     </div>
                   )}
                   <p className="text-xs text-muted-foreground text-center break-all px-2">{totpURI}</p>

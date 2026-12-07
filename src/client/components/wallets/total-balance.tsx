@@ -53,7 +53,7 @@ export default function TotalBalance() {
     <div className="h-full">
       <Card className={cn("w-full h-full flex flex-col", "bg-card")}>
         <CardHeader className="pb-3 sm:pb-6 flex flex-row items-center justify-between gap-2 space-y-0">
-          <CardTitle className="text-base sm:text-lg">{t("wallets_title")}</CardTitle>
+          <CardTitle className="text-base">{t("wallets_title")}</CardTitle>
         </CardHeader>
         <CardContent className={cn("pt-0 flex-1 flex flex-col px-4 sm:px-6")}>
           <div className="space-y-3 sm:space-y-4 flex-1 flex flex-col">
@@ -82,8 +82,8 @@ export default function TotalBalance() {
               <>
                 {wallets?.length > 0 && (
                   <StatCard className="border-0 p-0 shadow-none gap-1.5">
-                    <StatCardLabel>{t("total_balance")}</StatCardLabel>
-                    <StatCardValue className="text-2xl sm:text-2xl md:text-3xl">
+                    <StatCardLabel className="font-sans text-xs normal-case tracking-normal">{t("total_balance")}</StatCardLabel>
+                    <StatCardValue className="text-4xl tabular-nums">
                       {totalBalance
                         ? totalBalance.toLocaleString("en-US", {
                           style: "currency",

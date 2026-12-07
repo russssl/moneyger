@@ -145,10 +145,9 @@ export default function ActiveSessions() {
 
   return (
     <>
-      <Card className="sm:max-w-md">
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center">
-            <Monitor className="h-5 w-5 mr-2" />
             {t("active_sessions")}
           </CardTitle>
           <CardDescription>{t("active_sessions_description")}</CardDescription>

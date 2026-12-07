@@ -5,8 +5,9 @@ import { useTranslation } from "react-i18next"
 import { useFetch } from "@/client/hooks/use-api"
 import { type TransactionWithCategory } from "@/server/db/transaction"
 import { type Wallet } from "@/server/db/wallet"
-import { DataTable } from "@/client/components/transactions/data-table"
-import { columns } from "@/client/components/transactions/columns"
+import { TransactionRows } from "@/client/components/transactions/transaction-rows"
+import { Card, CardContent } from "@/client/components/ui/card"
+import { PageContainer, PageHeading } from "@/client/components/layout/page-heading"
 import { Skeleton } from "@/client/components/ui/skeleton"
 import { ErrorAlert } from "@/client/components/common/error-alert"
 import PagesHeader from "@/client/components/layout/pages-header"
@@ -63,6 +64,7 @@ function TransactionsPage() {
   const updateParams = useCallback(
     (updates: Record<string, string | undefined>) => {
       const next = new URLSearchParams(searchParams.toString())
+      if (!("page" in updates)) next.delete("page")
       Object.entries(updates).forEach(([k, v]) => {
         if (v === undefined || v === "") next.delete(k)
         else next.set(k, v)
@@ -99,53 +101,18 @@ function TransactionsPage() {
     <AppLayout>
       <div className="min-h-screen bg-background">
         <PagesHeader />
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 sm:py-8">
-          <div className="mb-4 sm:mb-6">
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight mb-2">
-              {t("transactions_title")}
-            </h1>
-          </div>
+        <PageContainer>
+          <PageHeading title={t("transactions_title")} />
 
           {isLoading ? (
-            <div className="space-y-4">
-              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end flex-wrap">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="flex-1 min-w-0 sm:max-w-[200px] space-y-1.5">
-                    <Skeleton className="h-4 w-16" />
-                    <Skeleton className="h-9 w-full" />
-                  </div>
-                ))}
-              </div>
-              <div className="space-y-4 rounded-md border">
-                <div className="flex items-center justify-between gap-4 p-4 border-b">
-                  <Skeleton className="h-9 max-w-sm w-full" />
-                  <Skeleton className="h-8 w-8" />
-                </div>
-                <div className="p-0">
-                  <div className="flex border-b px-4 py-2 gap-4">
-                    {[1, 2, 3, 4, 5].map((i) => (
-                      <Skeleton key={i} className="h-4 flex-1 min-w-0" />
-                    ))}
-                  </div>
-                  {[...Array(8)].map((_, i) => (
-                    <div key={i} className="flex border-b px-4 py-3 gap-4 last:border-b-0">
-                      <Skeleton className="h-4 w-[100px] flex-shrink-0" />
-                      <Skeleton className="h-4 flex-1 min-w-[120px]" />
-                      <Skeleton className="h-4 w-20" />
-                      <Skeleton className="h-4 w-16" />
-                      <Skeleton className="h-5 w-[70px]" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <div className="space-y-3">{[...Array(8)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
           ) : error ? (
             <ErrorAlert error={error instanceof Error ? error : (error ? tGeneral("something_went_wrong") : null)} />
           ) : (
             <>
-              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-1 flex-wrap gap-3 sm:flex-row sm:items-end">
-                  <div className="flex-1 min-w-0 sm:max-w-[200px]">
+              <div>
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <div className="min-w-0">
                     <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("wallet")}</label>
                     <Select value={walletId || "all"} onValueChange={(v) => updateParams({ walletId: v === "all" ? undefined : v })}>
                       <SelectTrigger className="w-full">
@@ -159,7 +126,7 @@ function TransactionsPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="flex-1 min-w-0 sm:min-w-[200px]">
+                  <div className="min-w-0">
                     <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("date")}</label>
                     <div className="flex gap-1.5 items-center">
                       <div className="min-w-0 flex-1">
@@ -176,7 +143,7 @@ function TransactionsPage() {
                       )}
                     </div>
                   </div>
-                  <div className="flex-1 min-w-0 sm:max-w-[200px]">
+                  <div className="min-w-0">
                     <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("type")}</label>
                     <Select value={type || "all"} onValueChange={(v) => updateParams({ type: v === "all" ? undefined : v })}>
                       <SelectTrigger className="w-full">
@@ -190,7 +157,7 @@ function TransactionsPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="flex-1 min-w-0 sm:max-w-[220px]">
+                  <div className="min-w-0">
                     <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("description")}</label>
                     <Input
                       placeholder={tGeneral("enter_description")}
@@ -202,12 +169,9 @@ function TransactionsPage() {
                 </div>
               </div>
 
-              <DataTable
-                columns={columns}
-                data={transactions?.items ?? []}
-                initialPageSize={pageSize}
-                totalRowCount={transactions?.total}
-              />
+              {transactions?.items.length
+                ? <Card><CardContent className="px-4 py-4 sm:px-6"><TransactionRows transactions={transactions.items} groupByDay /></CardContent></Card>
+                : <p className="py-12 text-center text-sm text-muted-foreground">{tGeneral("no_results")}</p>}
               {transactions != null && transactions.total > pageSize && (
                 <div className="mt-4 flex items-center justify-between gap-4 px-1 text-sm text-muted-foreground">
                   <span>
@@ -238,7 +202,7 @@ function TransactionsPage() {
               )}
             </>
           )}
-        </div>
+        </PageContainer>
       </div>
     </AppLayout>
   )

@@ -206,7 +206,7 @@ export default function CategoriesSettings() {
     <div
       className={cn(
         "flex items-center justify-between p-3 rounded-lg border bg-card",
-        "hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer",
+        "hover:bg-muted/60 active:bg-muted transition-colors cursor-pointer",
         "group border-border/50"
       )}
       onClick={onEdit}
@@ -221,7 +221,7 @@ export default function CategoriesSettings() {
         </div>
         <span className="font-medium text-sm truncate">{category.name}</span>
       </div>
-      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+      <div className="flex gap-1 transition-opacity focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onEdit}>
           <Pencil className="w-4 h-4" />
         </Button>
@@ -233,11 +233,10 @@ export default function CategoriesSettings() {
   );
 
   return (
-    <div className="w-full max-w-4xl">
+    <div className="w-full">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center">
-            <Tag className="h-5 w-5 mr-2" />
             {t("categories")}
           </CardTitle>
           <CardDescription>{t("manage_categories")}</CardDescription>
@@ -288,7 +287,7 @@ export default function CategoriesSettings() {
                       {t("add_category")}
                     </Button>
                   </div>
-                  <div className="space-y-2">
+                  <div className="grid gap-2 sm:grid-cols-2">
                     {expenseCategories.map((category) => (
                       <CategoryItem
                         key={category.id}
@@ -335,7 +334,7 @@ export default function CategoriesSettings() {
                       {t("add_category")}
                     </Button>
                   </div>
-                  <div className="space-y-2">
+                  <div className="grid gap-2 sm:grid-cols-2">
                     {incomeCategories.map((category) => (
                       <CategoryItem
                         key={category.id}

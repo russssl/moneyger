@@ -21,18 +21,18 @@ export function BottomBar({ updateList }: { updateList: () => void }) {
       <div className="safe-area-bottom">
         <div className="h-16 border-t relative">
           <div className="grid h-full grid-cols-[1fr,1fr,auto,1fr,1fr] items-center px-1">
-            <Link to="/" className={itemStyle}>
+            <Link to="/dashboard" className={itemStyle} activeProps={{ className: "!text-foreground" }}>
               <Home className="h-5 w-5" />
               <span className="text-[10px] mt-0.5 font-medium">Home</span>
             </Link>
-            <Link to="/savings" className={itemStyle}>
+            <Link to="/savings" className={itemStyle} activeProps={{ className: "!text-foreground" }}>
               <PiggyBank className="h-5 w-5" />
               <span className="text-[10px] mt-0.5 font-medium">Savings</span>
             </Link>
             <div className="relative flex justify-center items-center mx-4 -mt-[50%]">
               <BottomBarActionButton updateList={updateList}/>
             </div>
-            <Link to="/stats" className={itemStyle}>
+            <Link to="/stats" className={itemStyle} activeProps={{ className: "!text-foreground" }}>
               <ChartLine className="h-5 w-5" />
               <span className="text-[10px] mt-0.5 font-medium">Stats</span>
             </Link>

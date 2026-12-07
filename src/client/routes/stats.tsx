@@ -3,6 +3,7 @@ import { calendarDate } from "@/client/lib/utils"
 import { createFileRoute, Navigate } from "@tanstack/react-router"
 import { useAuth } from "@/client/hooks/use-auth"
 import { AppLayout } from "@/client/components/app-layout"
+import { PageContainer, PageHeading } from "@/client/components/layout/page-heading"
 import PagesHeader from "@/client/components/layout/pages-header"
 import { useTranslation } from "react-i18next"
 import { useFetch } from "@/client/hooks/use-api"
@@ -19,7 +20,7 @@ import { Skeleton } from "@/client/components/ui/skeleton"
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/client/components/ui/chart"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/client/components/ui/tooltip"
 import {
-  SlidersHorizontal, Wallet as WalletIcon, Calendar, X, RotateCcw, TrendingUp, TrendingDown, PiggyBank, Target, Activity, Clock, Shield, Wallet2, Tag, BarChart3, Coins, LayoutDashboard, ArrowLeftRight, Receipt, HandCoins, Layers, Brain, Sparkles, Flame, Timer, Scale, Zap, Hourglass, CalendarDays, HeartPulse
+  Wallet as WalletIcon, RotateCcw, TrendingUp, TrendingDown, PiggyBank, Target, Activity, Clock, Shield, Wallet2, Tag, BarChart3, Coins, LayoutDashboard, ArrowLeftRight, Receipt, HandCoins, Layers, Brain, Flame, Timer, Scale, Zap, Hourglass, CalendarDays, HeartPulse
   , CircleHelp } from "lucide-react"
 import { DateRangePicker } from "@/client/components/ui/date-range-picker"
 import NetWorthChart from "@/client/components/stats/net-worth-chart"
@@ -74,7 +75,6 @@ function StatsPage() {
   const { data: session, isLoading } = useAuth()
   const { t } = useTranslation("finances")
   const { t: tGeneral } = useTranslation("general")
-  const { t: tBreadcrumbs } = useTranslation("breadcrumbs")
 
   const [period, setPeriod] = useState<"day" | "week" | "month">("month")
   const [walletId, setWalletId] = useState<string>("all")
@@ -103,7 +103,6 @@ function StatsPage() {
     if (period === "week") return dt.endOf("week").toJSDate()
     return dt.endOf("month").toJSDate()
   }, [to, period])
-  const periodLabel = period === "day" ? t("daily") : period === "week" ? t("weekly") : t("monthly")
 
   if (isLoading) return null
   if (!session) return <Navigate to="/login" />
@@ -119,105 +118,53 @@ function StatsPage() {
     <AppLayout>
       <div className="min-h-screen bg-background">
         <PagesHeader />
-        <main className="max-w-[1700px] mx-auto px-3 sm:px-4 md:px-6 py-3 sm:py-6 md:py-8 pb-20 md:pb-12" aria-label={tBreadcrumbs("statistics") ?? "Statistics"}>
-          <header className="mb-4 sm:mb-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h1 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight flex items-center gap-2.5">
-                  <span className="h-8 w-8 rounded-lg bg-primary text-primary-foreground grid place-items-center"><BarChart3 className="h-5 w-5" /></span>
-                  {t("statistics")}
-                </h1>
-                <p className="text-muted-foreground text-sm sm:text-base mt-1.5">{t("statistics_description")}</p>
-              </div>
-              <div className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Sparkles className="h-3.5 w-3.5" /> {t("stats.filters.multi_page_analytics")} • {periodLabel.toLowerCase()} • {wallets?.length ?? 0} {(wallets?.length === 1 ? tGeneral("wallet") : `${tGeneral("wallet")}s`).toLowerCase()}
-              </div>
-            </div>
-          </header>
+        <PageContainer>
+          <PageHeading title={t("statistics")} description={t("statistics_description")} />
 
-          <Card className="mb-4 sm:mb-6 overflow-hidden border shadow-sm sticky top-0 z-10 backdrop-blur supports-[backdrop-filter]:bg-card/95">
-            <CardContent className="p-0">
-              <div className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 bg-muted/30 border-b gap-2">
-                <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-                  <div className="h-7 w-7 rounded-md bg-primary/10 hidden sm:flex items-center justify-center shrink-0">
-                    <SlidersHorizontal className="h-4 w-4 text-primary" />
-                  </div>
-                  <Separator orientation="vertical" className="h-6 hidden sm:block" />
-                  <div className="hidden lg:flex items-center gap-1.5">
-                    <Badge variant="secondary" className="font-mono text-[11px] px-1.5 py-0 h-5">{periodLabel}</Badge>
-                    {walletId !== "all" && (
-                      <Badge variant="outline" className="text-xs px-1.5 py-0 h-5 gap-1">
-                        <WalletIcon className="h-3 w-3" />{wallets?.find((w) => w.id === walletId)?.name ?? walletId.slice(0, 6)}
-                      </Badge>
-                    )}
-                    <Badge variant="outline" className="text-xs font-mono px-1.5 py-0 h-5 gap-1">
-                      <Calendar className="h-3 w-3" />{fromDate?.toLocaleDateString()} – {toDate?.toLocaleDateString()}
-                    </Badge>
-                  </div>
-                  <div className="lg:hidden flex items-center gap-1.5">
-                    <Badge variant="secondary" className="text-[11px] h-5">{periodLabel}</Badge>
-                    <Badge variant="outline" className="text-[11px] h-5 font-mono">{fromDate?.toLocaleDateString()} – {toDate?.toLocaleDateString()}</Badge>
-                  </div>
-                </div>
-                <Button variant="ghost" size="sm" onClick={resetFilters} className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground shrink-0">
-                  <RotateCcw className="h-3.5 w-3.5" /><span className="hidden sm:inline">{t("reset_filters")}</span><span className="sm:hidden">{t("reset_filters")}</span>
+          <div className="space-y-2">
+            <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+              <div className="inline-flex w-fit items-center gap-0.5 rounded-lg bg-muted p-1">
+                {(["day", "week", "month"] as const).map((p) => (
+                  <button key={p} onClick={() => setPeriod(p)} aria-pressed={period === p} className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${period === p ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                    {p === "day" ? t("daily") : p === "week" ? t("weekly") : t("monthly")}
+                  </button>
+                ))}
+              </div>
+              <div className="lg:w-56 [&>button]:w-full">
+                <Select value={walletId} onValueChange={setWalletId}>
+                  <SelectTrigger className="h-9 bg-background"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{tGeneral("all_wallets")}</SelectItem>
+                    {wallets?.map((w) => (
+                      <SelectItem key={w.id} value={w.id}>{w.name} <span className="text-muted-foreground">· {w.currency}</span></SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="lg:w-80">
+                <DateRangePicker
+                  value={pickerValue}
+                  onValueChange={(range) => {
+                    if (!range?.from && !range?.to) { setFrom(DateTime.now().minus({ months: 6 }).toFormat("yyyy-MM-dd")); setTo(DateTime.now().toFormat("yyyy-MM-dd")); return }
+                    if (range?.from) setFrom(DateTime.fromJSDate(range.from).toFormat("yyyy-MM-dd"))
+                    if (range?.to) setTo(DateTime.fromJSDate(range.to).toFormat("yyyy-MM-dd"))
+                  }}
+                />
+              </div>
+              {(walletId !== "all" || period !== "month") && (
+                <Button variant="ghost" size="sm" onClick={resetFilters} className="w-fit text-muted-foreground">
+                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" />{t("reset_filters")}
                 </Button>
-              </div>
-
-              <div className="p-3 sm:p-4 md:p-5">
-                <div className="flex flex-col lg:flex-row gap-3 sm:gap-4 lg:items-end">
-                  <div className="space-y-1.5 min-w-0">
-                    <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t("period")}</p>
-                    <div className="inline-flex items-center rounded-full border bg-muted/50 p-1 gap-0.5">
-                      {(["day", "week", "month"] as const).map((p) => (
-                        <button key={p} onClick={() => setPeriod(p)} className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${period === p ? "bg-background shadow-sm border text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-                          {p === "day" ? t("daily") : p === "week" ? t("weekly") : t("monthly")}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="space-y-1.5 min-w-[160px] flex-1 lg:max-w-[240px]">
-                    <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase flex items-center gap-1"><WalletIcon className="h-3 w-3" /> {tGeneral("wallet")}</p>
-                    <Select value={walletId} onValueChange={setWalletId}>
-                      <SelectTrigger className="h-9 bg-background"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">{tGeneral("all_wallets")}</SelectItem>
-                        {wallets?.map((w) => (
-                          <SelectItem key={w.id} value={w.id}>{w.name} <span className="text-muted-foreground">· {w.currency}</span></SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5 flex-1 lg:max-w-[360px]">
-                    <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase flex items-center gap-1"><Calendar className="h-3 w-3" /> {t("stats.filters.date_range")}</p>
-                    <DateRangePicker
-                      value={pickerValue}
-                      onValueChange={(range) => {
-                        if (!range?.from && !range?.to) { setFrom(DateTime.now().minus({ months: 6 }).toFormat("yyyy-MM-dd")); setTo(DateTime.now().toFormat("yyyy-MM-dd")); return }
-                        if (range?.from) setFrom(DateTime.fromJSDate(range.from).toFormat("yyyy-MM-dd"))
-                        if (range?.to) setTo(DateTime.fromJSDate(range.to).toFormat("yyyy-MM-dd"))
-                      }}
-                    />
-                  </div>
-                </div>
-                {(walletId !== "all" || period !== "month") && (
-                  <div className="mt-3 sm:mt-4 flex flex-wrap items-center gap-2 pt-3 border-t">
-                    <span className="text-xs text-muted-foreground mr-1">{t("stats.filters.active")}</span>
-                    {period !== "month" && (
-                      <Badge variant="secondary" className="gap-1.5 pr-1 font-normal">{periodLabel}<button onClick={() => setPeriod("month")} className="ml-1 rounded-full hover:bg-foreground/10 p-0.5"><X className="h-3 w-3" /></button></Badge>
-                    )}
-                    {walletId !== "all" && (
-                      <Badge variant="secondary" className="gap-1.5 pr-1 font-normal"><WalletIcon className="h-3 w-3" />{wallets?.find((w) => w.id === walletId)?.name}<button onClick={() => setWalletId("all")} className="ml-1 rounded-full hover:bg-foreground/10 p-0.5"><X className="h-3 w-3" /></button></Badge>
-                    )}
-                    <button onClick={resetFilters} className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 ml-1">{t("stats.filters.clear_all")}</button>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+              )}
+            </div>
+            {/* Weekly and monthly views round the picked dates out to whole periods */}
+            {period !== "day" && fromDate && toDate && (
+              <p className="text-xs text-muted-foreground">{t("stats.filters.showing_range", { from: fromDate.toLocaleDateString(), to: toDate.toLocaleDateString() })}</p>
+            )}
+          </div>
 
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as TabValue)} className="space-y-4">
-            <div className="overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 scrollbar-none">
+            <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
               <TabsList className="inline-flex h-auto p-1 gap-1 bg-muted/60 rounded-xl w-max min-w-full sm:min-w-0">
                 {TAB_META.map((tab) => (
                   <TabsTrigger key={tab.value} value={tab.value} className="gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-2 data-[state=active]:bg-background data-[state=active]:shadow-sm rounded-lg text-xs sm:text-sm whitespace-nowrap">
@@ -228,7 +175,6 @@ function StatsPage() {
                 ))}
               </TabsList>
             </div>
-            <p className="text-xs text-muted-foreground -mt-2 px-1 hidden sm:block">{TAB_META.find(t => t.value === activeTab)?.desc} • {fromDate?.toLocaleDateString()} → {toDate?.toLocaleDateString()} • {periodLabel.toLowerCase()}</p>
 
             <TabsContent value="overview" className="space-y-4 md:space-y-6 mt-4">
               {activeTab === "overview" && <OverviewTab period={period} walletId={walletId} fromDate={fromDate} toDate={toDate} wallets={wallets} />}
@@ -254,7 +200,7 @@ function StatsPage() {
               {activeTab === "insights" && <InsightsTab period={period} walletId={walletId} fromDate={fromDate} toDate={toDate} />}
             </TabsContent>
           </Tabs>
-        </main>
+        </PageContainer>
       </div>
     </AppLayout>
   )

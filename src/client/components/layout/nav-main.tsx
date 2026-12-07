@@ -1,6 +1,6 @@
 
 import { ChevronRight, type LucideIcon } from "lucide-react"
-import { Link } from "@tanstack/react-router"
+import { Link, useLocation } from "@tanstack/react-router"
 
 import {
   Collapsible,
@@ -31,6 +31,8 @@ export function NavMain({
     }[]
   }[]
 }) {
+  const pathname = useLocation({ select: (location) => location.pathname })
+
   return (
     <SidebarGroup>
       <SidebarMenu>
@@ -67,7 +69,7 @@ export function NavMain({
             </Collapsible>
           ) : (
             <SidebarMenuItem key={item.title}>
-              <SidebarMenuButton asChild tooltip={item.title}>
+              <SidebarMenuButton asChild tooltip={item.title} isActive={pathname === item.url}>
                 <Link to={item.url}>
                   {item.icon && <item.icon />}
                   <span>{item.title}</span>

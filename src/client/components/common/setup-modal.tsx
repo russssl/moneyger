@@ -425,8 +425,8 @@ export default function SetupModal() {
     if (!isLoadingUser && !isLoadingWallets) {
       // Show setup modal if user has no wallets (new user hasn't completed setup)
       // This is more reliable than checking currency since new users get default "USD"
-      const hasWallets = wallets && wallets.length > 0;
-      const needsSetup = !hasWallets;
+      // A failed request leaves wallets undefined, which says nothing about setup
+      const needsSetup = Array.isArray(wallets) && wallets.length === 0;
       setOpen(needsSetup);
     }
   }, [userData, wallets, isLoadingUser, isLoadingWallets]);

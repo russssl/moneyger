@@ -25,8 +25,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
       {session ? (
         <SidebarProvider defaultOpen={true}>
           <AppSidebar session={session} className="hidden md:flex" />
-          <SidebarInset>
-            <div className="pb-safe-area md:pb-12">{children}</div>
+          <SidebarInset className="min-w-0">
+            <div className="min-w-0 pb-safe-area md:pb-12">{children}</div>
           </SidebarInset>
           <div className="md:hidden fixed bottom-0 left-0 w-full">
             <BottomBar updateList={() => window.location.reload()} />

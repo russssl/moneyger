@@ -51,14 +51,12 @@ export default function WalletItem({
       onClick={() => onClick(wallet.id)}
       className={cn(
         "flex flex-col",
-        "rounded-md border",
+        "rounded-lg border",
         isCompact ? "p-2.5 sm:p-3" : "p-3",
-        "hover:bg-accent/50",
-        "active:bg-accent/70",
-        "border-border/50",
+        "hover:bg-muted/60",
+        "active:bg-muted",
         "cursor-pointer",
         !isCompact && "mb-1",
-        "border-primary/20",
         "transition-colors",
         "touch-manipulation",
         isGoalReached && isGrid && "border-green-500/30",
@@ -141,7 +139,7 @@ export default function WalletItem({
               })}
             </span>
             {showDetails && (
-              <Link to="/transactions" search={{ walletId: wallet.id }} onClick={(e) => e.stopPropagation()} title={t("show_details")} aria-label={t("show_details")} className="flex items-center justify-center rounded p-1.5 text-muted-foreground hover:text-primary hover:bg-accent/50 active:bg-accent/70 touch-manipulation">
+              <Link to="/transactions" search={{ walletId: wallet.id }} onClick={(e) => e.stopPropagation()} title={t("show_details")} aria-label={t("show_details")} className="flex items-center justify-center rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted touch-manipulation">
                 <ChevronRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               </Link>
             )}
