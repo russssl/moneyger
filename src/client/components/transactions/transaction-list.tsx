@@ -22,7 +22,7 @@ import { ErrorAlert } from "@/client/components/common/error-alert"
 import { Skeleton } from "@/client/components/ui/skeleton"
 import { TransactionItem, TransactionDeleteButton } from "./transaction-item"
 import { toast } from "sonner"
-import { Icon, type IconName } from "@/client/components/ui/icon-picker"
+import { Icon } from "@/client/components/ui/icon-picker"
 
 type TransactionsResponse = {
   items: TransactionWithCategory[];

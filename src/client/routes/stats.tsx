@@ -19,7 +19,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/client/comp
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/client/components/ui/tooltip"
 import {
   SlidersHorizontal, Wallet as WalletIcon, Calendar, X, RotateCcw, TrendingUp, TrendingDown, PiggyBank, Target, Activity, Clock, Shield, Wallet2, Tag, BarChart3, Coins, LayoutDashboard, ArrowLeftRight, Receipt, HandCoins, Layers, Brain, Sparkles, Flame, Timer, Scale, Zap, Hourglass, CalendarDays, HeartPulse
-, CircleHelp } from "lucide-react"
+  , CircleHelp } from "lucide-react"
 import { DateRangePicker } from "@/client/components/ui/date-range-picker"
 import NetWorthChart from "@/client/components/stats/net-worth-chart"
 import IncomeExpenseChart from "@/client/components/stats/income-expense-chart"
@@ -984,7 +984,7 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><HandCoins className="h-4 w-4" /> {t("stats.insights.payday_vs_non")} <CardHelp text={t("stats.help.payday")} /></CardTitle><CardDescription>{behavioral?.payday ? t("stats.insights.payday_desc", { day: (behavioral.payday as any).day }) : t("stats.insights.payday_not_set")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><HandCoins className="h-4 w-4" /> {t("stats.insights.payday_vs_non")} <CardHelp text={t("stats.help.payday")} /></CardTitle><CardDescription>{behavioral?.payday ? t("stats.insights.payday_desc", { day: (behavioral.payday).day }) : t("stats.insights.payday_not_set")}</CardDescription></CardHeader>
           <CardContent>
             {!behavioral ? <Skeleton className="h-64 w-full" /> : !behavioral.payday ? (
               <div className="flex flex-col items-center justify-center py-10 text-center gap-3">

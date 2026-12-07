@@ -27,7 +27,8 @@ type UserData = {
   params: Record<string, string>;
 }
 export const authenticated: MiddlewareHandler<AuthVariables> = async (c, next) => {
-  const sessionData = await auth.api.getSession({ headers: c.req.raw.headers })
+  // Skip the cookie cache: the summaries follow the stored main currency, so requests must too
+  const sessionData = await auth.api.getSession({ headers: c.req.raw.headers, query: { disableCookieCache: true } })
 
   if (!sessionData) {
     return c.json({ error: "Unauthorized" }, 401)

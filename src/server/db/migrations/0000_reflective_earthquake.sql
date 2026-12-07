@@ -59,6 +59,7 @@ CREATE TABLE "user" (
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
 	"two_factor_enabled" boolean DEFAULT false,
+	"timezone" text DEFAULT 'UTC' NOT NULL,
 	"currency" text DEFAULT 'USD',
 	"payday" integer,
 	CONSTRAINT "user_email_unique" UNIQUE("email")
@@ -77,11 +78,11 @@ CREATE TABLE "wallet" (
 	"id" varchar(255) PRIMARY KEY NOT NULL,
 	"user_id" varchar(255) NOT NULL,
 	"name" varchar(255) NOT NULL,
-	"balance" numeric DEFAULT '0' NOT NULL,
 	"is_saving_account" boolean DEFAULT false,
 	"saving_account_goal" numeric DEFAULT '0',
 	"description" varchar(255),
 	"icon_name" varchar(255),
+	"archived_at" timestamp,
 	"currency" varchar(255) NOT NULL,
 	"created_at" timestamp DEFAULT now(),
 	"updated_at" timestamp DEFAULT now()
@@ -124,18 +125,28 @@ CREATE TABLE "category" (
 );
 --> statement-breakpoint
 CREATE TABLE "wallet_digest" (
-	"id" varchar(255) PRIMARY KEY NOT NULL,
 	"wallet_id" varchar(255) NOT NULL,
 	"user_id" varchar(255) NOT NULL,
-	"period" varchar(20) NOT NULL,
-	"period_start" timestamp NOT NULL,
-	"period_end" timestamp NOT NULL,
+	"day" timestamp NOT NULL,
 	"income" numeric DEFAULT '0' NOT NULL,
 	"expense" numeric DEFAULT '0' NOT NULL,
 	"adjustment" numeric DEFAULT '0' NOT NULL,
+	"transfer_in" numeric DEFAULT '0' NOT NULL,
+	"transfer_out" numeric DEFAULT '0' NOT NULL,
+	"income_main" numeric DEFAULT '0' NOT NULL,
+	"expense_main" numeric DEFAULT '0' NOT NULL,
+	"adjustment_main" numeric DEFAULT '0' NOT NULL,
 	"count" integer DEFAULT 0 NOT NULL,
-	"created_at" timestamp DEFAULT now(),
-	"updated_at" timestamp DEFAULT now()
+	CONSTRAINT "wallet_digest_wallet_id_day_pk" PRIMARY KEY("wallet_id","day")
+);
+--> statement-breakpoint
+CREATE TABLE "transaction_rate" (
+	"transaction_id" varchar(255) NOT NULL,
+	"from" varchar(3) NOT NULL,
+	"to" varchar(3) NOT NULL,
+	"rate" numeric NOT NULL,
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	CONSTRAINT "transaction_rate_transaction_id_to_pk" PRIMARY KEY("transaction_id","to")
 );
 --> statement-breakpoint
 ALTER TABLE "account" ADD CONSTRAINT "account_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -153,6 +164,5 @@ ALTER TABLE "transfer" ADD CONSTRAINT "transfer_to_wallet_id_wallet_id_fk" FOREI
 ALTER TABLE "category" ADD CONSTRAINT "category_created_by_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "wallet_digest" ADD CONSTRAINT "wallet_digest_wallet_id_wallet_id_fk" FOREIGN KEY ("wallet_id") REFERENCES "public"."wallet"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "wallet_digest" ADD CONSTRAINT "wallet_digest_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "wallet_digest_unique" ON "wallet_digest" USING btree ("wallet_id","period","period_start");--> statement-breakpoint
-CREATE INDEX "wallet_digest_user_period_idx" ON "wallet_digest" USING btree ("user_id","period","period_start");--> statement-breakpoint
-CREATE INDEX "wallet_digest_wallet_period_idx" ON "wallet_digest" USING btree ("wallet_id","period","period_start");
+ALTER TABLE "transaction_rate" ADD CONSTRAINT "transaction_rate_transaction_id_transaction_id_fk" FOREIGN KEY ("transaction_id") REFERENCES "public"."transaction"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
+CREATE INDEX "wallet_digest_user_day_idx" ON "wallet_digest" USING btree ("user_id","day");

@@ -3,34 +3,9 @@ import { type AuthVariables } from "../authenticate";
 import { authenticated, getUserData } from "../authenticate";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { getBalanceAtDateFromDigest, getIncomeExpenseSeriesFromDigest, getUserDigests, getWalletDigests } from "../services/digest";
+import { getBalanceAtDateFromDigest, getIncomeExpenseSeriesFromDigest } from "../services/digest";
 
 const digestRouter = new Hono<AuthVariables>();
-
-digestRouter.get(
-  "/",
-  authenticated,
-  zValidator(
-    "query",
-    z.object({
-      walletId: z.string().optional(),
-      period: z.enum(["day", "week", "month"]).default("month"),
-      from: z.coerce.date(),
-      to: z.coerce.date(),
-    }),
-  ),
-  async (c) => {
-    const { user } = await getUserData(c);
-    const { walletId, period, from, to } = c.req.valid("query");
-
-    if (walletId) {
-      const data = await getWalletDigests(user.id, walletId, period, from, to);
-      return c.json(data);
-    }
-    const data = await getUserDigests(user.id, period, from, to);
-    return c.json(data);
-  },
-);
 
 digestRouter.get(
   "/series",

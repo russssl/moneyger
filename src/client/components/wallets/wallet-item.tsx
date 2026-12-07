@@ -2,7 +2,7 @@ import { cn } from "@/client/lib/utils";
 import { type Wallet } from "@/server/db/wallet";
 import { Progress } from "@/client/components/ui/progress";
 import { ChevronRight, Target } from "lucide-react";
-import { Icon, type IconName } from "@/client/components/ui/icon-picker";
+import { Icon } from "@/client/components/ui/icon-picker";
 import { useTranslation } from "react-i18next";
 import { Link } from "@tanstack/react-router";
 

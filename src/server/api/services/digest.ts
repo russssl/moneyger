@@ -1,15 +1,15 @@
 import db from "@/server/db";
 import { walletDigest } from "@/server/db/digest";
 import { wallets } from "@/server/db/wallet";
-import { transactions } from "@/server/db/transaction";
-import { transfers } from "@/server/db/transfer";
-import { and, asc, eq, gte, lt, lte, sql } from "drizzle-orm";
+import { user } from "@/server/db/user";
+import { and, eq, gte, lt, lte, sql, type SQL } from "drizzle-orm";
 import { DateTime } from "luxon";
-import { getCurrentExchangeRate } from "./wallets";
+import { getConverter, savedAmount } from "./rates";
+import { localTime, wallClock } from "./timezone";
 
 export type Period = "day" | "week" | "month";
 
-const PERIODS: Period[] = ["day", "week", "month"];
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 type TxLike = {
   walletId: string;
@@ -17,309 +17,181 @@ type TxLike = {
   amount: string | number;
   type: string | null | undefined;
   transaction_date: Date | string | null | undefined;
+  id: string;
 };
 
-export function getPeriodBounds(
-  date: Date,
-  period: Period,
-): { start: Date; end: Date } {
-  const dt = DateTime.fromJSDate(date);
-  if (period === "day") {
-    return {
-      start: dt.startOf("day").toJSDate(),
-      end: dt.endOf("day").toJSDate(),
-    };
-  }
-  if (period === "week") {
-    // ISO Monday start — explicit to avoid locale variance (luxon startOf('week') is locale-dependent)
-    const start = dt.minus({ days: dt.weekday - 1 }).startOf("day");
-    const end = start.plus({ days: 6 }).endOf("day");
-    return { start: start.toJSDate(), end: end.toJSDate() };
-  }
-  return {
-    start: dt.startOf("month").toJSDate(),
-    end: dt.endOf("month").toJSDate(),
-  };
+type Column = "income" | "expense" | "adjustment" | "transferIn" | "transferOut" | "incomeMain" | "expenseMain" | "adjustmentMain";
+type Deltas = Partial<Record<Column, string | SQL>> & { count?: number };
+
+// A day is a calendar date in the user's zone, held as UTC midnight. Weeks are ISO (Monday).
+export function getPeriodBounds(date: Date, period: Period): { start: Date; end: Date } {
+  const dt = DateTime.fromJSDate(date, { zone: "utc" });
+  const start = period === "week" ? dt.minus({ days: dt.weekday - 1 }).startOf("day") : dt.startOf(period);
+  const end = start.plus({ [`${period}s`]: 1 }).minus({ milliseconds: 1 });
+  return { start: start.toJSDate(), end: end.toJSDate() };
 }
 
-export async function incrementDigest(tx: any, txData: TxLike, delta: 1 | -1) {
-  const amount = Number(txData.amount) || 0;
-  const raw = txData.transaction_date
-    ? new Date(txData.transaction_date)
-    : new Date();
-  const date = isNaN(raw.getTime()) ? new Date() : raw;
-  const type = txData.type;
+/** Serializes one user's ledger writes, so concurrent edits can't interleave or deadlock. */
+export async function lockLedger(tx: Tx, userId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
+}
 
-  for (const period of PERIODS) {
-    const { start, end } = getPeriodBounds(date, period);
-    const incomeDelta = type === "income" ? amount * delta : 0;
-    const expenseDelta = type === "expense" ? amount * delta : 0;
-    const adjustmentDelta = type === "adjustment" ? amount * delta : 0;
+export async function getTimeZone(userId: string): Promise<string> {
+  const [row] = await db.select({ timezone: user.timezone }).from(user).where(eq(user.id, userId));
+  return row?.timezone ?? "UTC";
+}
 
-    await tx
-      .insert(walletDigest)
-      .values({
-        walletId: txData.walletId,
-        userId: txData.userId,
-        period,
-        periodStart: start,
-        periodEnd: end,
-        income: String(Math.max(0, incomeDelta)),
-        expense: String(Math.max(0, expenseDelta)),
-        adjustment: String(Math.max(0, adjustmentDelta)),
-        count: Math.max(0, delta),
-      })
-      .onConflictDoUpdate({
-        target: [
-          walletDigest.walletId,
-          walletDigest.period,
-          walletDigest.periodStart,
-        ],
-        set: {
-          income: sql`GREATEST(0, CAST(${walletDigest.income} AS numeric) + ${incomeDelta})`,
-          expense: sql`GREATEST(0, CAST(${walletDigest.expense} AS numeric) + ${expenseDelta})`,
-          adjustment: sql`GREATEST(0, CAST(${walletDigest.adjustment} AS numeric) + ${adjustmentDelta})`,
-          count: sql`GREATEST(0, ${walletDigest.count} + ${delta})`,
-          updatedAt: new Date(),
-        },
-      });
+/** The calendar day an instant falls on for this user. */
+export const dayOf = (date: Date, zone: string) => getPeriodBounds(wallClock(date, zone), "day").start;
+
+async function addToDay(tx: Tx, userId: string, walletId: string, date: Date, deltas: Deltas) {
+  const { count = 0, ...amounts } = deltas;
+  const set: Record<string, unknown> = { count: sql`${walletDigest.count} + ${count}` };
+  for (const [key, value] of Object.entries(amounts)) {
+    set[key] = sql`${walletDigest[key as keyof typeof amounts]} + ${value}::numeric`;
   }
+  await tx
+    .insert(walletDigest)
+    .values({ userId, walletId, day: dayOf(date, (await tx.select({ zone: user.timezone }).from(user).where(eq(user.id, userId)))[0]?.zone ?? "UTC"), count, ...amounts })
+    .onConflictDoUpdate({ target: [walletDigest.walletId, walletDigest.day], set });
+}
+
+// Negates the decimal text, so no amount passes through floating point
+const signed = (amount: string | number, delta: 1 | -1) => {
+  const text = String(amount);
+  if (delta === 1) return text;
+  return text.startsWith("-") ? text.slice(1) : `-${text}`;
+};
+
+export async function incrementDigest(tx: Tx, txData: TxLike, delta: 1 | -1) {
+  const { type } = txData;
+  if (type !== "income" && type !== "expense" && type !== "adjustment") return;
+  const [owner] = await tx.select({ currency: user.currency }).from(user).where(eq(user.id, txData.userId));
+  const amount = signed(txData.amount, delta);
+  // Same arithmetic as savedAmount, so a rebuild matches to the last digit
+  const main = sql`round(${amount}::numeric * (select rate from transaction_rate
+    where transaction_id = ${txData.id} and "to" = ${owner?.currency ?? "USD"}), 10)`;
+
+  await addToDay(tx, txData.userId, txData.walletId, new Date(txData.transaction_date ?? new Date()), {
+    [type]: amount,
+    [`${type}Main`]: main,
+    count: delta,
+  });
 }
 
 export async function incrementDigestForTransfer(
-  tx: any,
-  fromWalletId: string,
-  toWalletId: string,
+  tx: Tx,
+  transfer: { fromWalletId: string; toWalletId: string; amountSent: string; amountReceived: string },
   userId: string,
   date: Date,
   delta: 1 | -1,
 ) {
-  for (const period of PERIODS) {
-    const { start, end } = getPeriodBounds(date, period);
-    const values = (walletId: string) => ({
-      walletId,
-      userId,
-      period,
-      periodStart: start,
-      periodEnd: end,
-      income: "0",
-      expense: "0",
-      adjustment: "0",
-      count: Math.max(0, delta),
-    });
-
-    // Transfers never affect income/expense/adjustment — only the transaction count.
-    // To avoid double-counting a transfer in user-level aggregates (series/count charts),
-    // only the SOURCE wallet's digest count is incremented. This keeps "transactions per
-    // period" = number of transactions while net worth remains unaffected.
-    await tx
-      .insert(walletDigest)
-      .values(values(fromWalletId))
-      .onConflictDoUpdate({
-        target: [
-          walletDigest.walletId,
-          walletDigest.period,
-          walletDigest.periodStart,
-        ],
-        set: {
-          count: sql`GREATEST(0, ${walletDigest.count} + ${delta})`,
-          updatedAt: new Date(),
-        },
-      });
-  }
+  // Only the source wallet counts the transaction, so a transfer isn't counted twice
+  await addToDay(tx, userId, transfer.fromWalletId, date, { transferOut: signed(transfer.amountSent, delta), count: delta });
+  await addToDay(tx, userId, transfer.toWalletId, date, { transferIn: signed(transfer.amountReceived, delta) });
 }
 
-export async function getWalletDigests(
-  userId: string,
-  walletId: string,
-  period: Period,
-  from: Date,
-  to: Date,
-) {
-  return db.query.walletDigest.findMany({
-    where: and(
-      eq(walletDigest.userId, userId),
-      eq(walletDigest.walletId, walletId),
-      eq(walletDigest.period, period),
-      gte(walletDigest.periodStart, from),
-      lte(walletDigest.periodStart, to),
-    ),
-    orderBy: (t, { asc }) => [asc(t.periodStart)],
-  });
-}
+/**
+ * Recreates a user's daily rows from the ledger and returns how many rows had drifted.
+ */
+export async function rebuildDigests(tx: Tx, userId: string): Promise<number> {
+  await lockLedger(tx, userId);
+  const [owner] = await tx.select({ currency: user.currency, timezone: user.timezone }).from(user).where(eq(user.id, userId));
+  const zone = owner?.timezone ?? "UTC";
+  const main = savedAmount(owner?.currency ?? "USD");
+  const columns = sql.raw("wallet_id, user_id, day, income, expense, adjustment, transfer_in, transfer_out, income_main, expense_main, adjustment_main, count");
+  await tx.execute(sql`create temp table expected_digest on commit drop as
+    with entries as (
+      select wallet_id, "transaction".user_id, date_trunc('day', ${localTime(sql.raw("coalesce(transaction_date, \"transaction\".created_at)"), zone)}) as day,
+        case when type = 'income' then amount else 0 end as income,
+        case when type = 'expense' then amount else 0 end as expense,
+        case when type = 'adjustment' then amount else 0 end as adjustment,
+        0 as transfer_in, 0 as transfer_out,
+        case when type = 'income' then ${main} else 0 end as income_main,
+        case when type = 'expense' then ${main} else 0 end as expense_main,
+        case when type = 'adjustment' then ${main} else 0 end as adjustment_main,
+        1 as count
+      from "transaction"
+      where "transaction".user_id = ${userId}
+      union all
+      select side.wallet_id, f.user_id, date_trunc('day', ${localTime(sql.raw("coalesce(t.transaction_date, t.created_at)"), zone)}),
+        0, 0, 0, side.transfer_in, side.transfer_out, 0, 0, 0, 0
+      from transfer f
+      join "transaction" t on t.id = f.transaction_id
+      cross join lateral (values (f.from_wallet_id, 0, f.amount_sent), (f.to_wallet_id, f.amount_received, 0))
+        as side(wallet_id, transfer_in, transfer_out)
+      where f.user_id = ${userId}
+    )
+    select wallet_id, user_id, day, sum(income) as income, sum(expense) as expense, sum(adjustment) as adjustment,
+      sum(transfer_in) as transfer_in, sum(transfer_out) as transfer_out, sum(income_main) as income_main, sum(expense_main) as expense_main,
+      sum(adjustment_main) as adjustment_main, sum(count)::int as count
+    from entries group by wallet_id, user_id, day`);
 
-export async function getUserDigests(
-  userId: string,
-  period: Period,
-  from: Date,
-  to: Date,
-) {
-  return db.query.walletDigest.findMany({
-    where: and(
-      eq(walletDigest.userId, userId),
-      eq(walletDigest.period, period),
-      gte(walletDigest.periodStart, from),
-      lte(walletDigest.periodStart, to),
-    ),
-    orderBy: (t, { asc }) => [asc(t.periodStart)],
-  });
+  // A stored row of all zeros (left by a delete) is not drift
+  const drift = await tx.execute(sql`
+    with stored as (
+      select ${columns} from wallet_digest
+      where user_id = ${userId} and (income, expense, adjustment, transfer_in, transfer_out, income_main, expense_main, adjustment_main, count) <> (0, 0, 0, 0, 0, 0, 0, 0, 0)
+    )
+    select count(*)::int as rows from (
+      select distinct wallet_id, day from (
+        (select * from stored except select ${columns} from expected_digest)
+        union all
+        (select ${columns} from expected_digest except select * from stored)
+      ) as diff
+    ) as changed`);
+
+  await tx.delete(walletDigest).where(eq(walletDigest.userId, userId));
+  await tx.execute(sql`insert into wallet_digest (${columns}) select ${columns} from expected_digest`);
+  await tx.execute(sql`drop table expected_digest`);
+  return Number((drift.rows[0] as { rows: number }).rows);
 }
 
 // ---------- Digest-backed stats (with currency conversion) ----------
 
-/**
- * Net effect of transfers on each wallet up to `before` (exclusive), in the wallet's own currency.
- * Digests don't hold transfer amounts, so every balance derived from them must add this.
- */
-export async function getTransferNets(userId: string, before: Date) {
+const netSum = sql<string>`coalesce(sum(${walletDigest.income} - ${walletDigest.expense} + ${walletDigest.adjustment} + ${walletDigest.transferIn} - ${walletDigest.transferOut}), 0)`;
+
+/** Balance of each wallet in its own currency, counting days before `before`. */
+export async function getWalletBalances(userId: string, before?: Date): Promise<Map<string, string>> {
   const rows = await db
-    .select({
-      fromWalletId: transfers.fromWalletId,
-      toWalletId: transfers.toWalletId,
-      amountSent: transfers.amountSent,
-      amountReceived: transfers.amountReceived,
-    })
-    .from(transfers)
-    .innerJoin(transactions, eq(transfers.transactionId, transactions.id))
-    .where(
-      and(
-        eq(transfers.userId, userId),
-        lt(sql`coalesce(${transactions.transaction_date}, ${transactions.createdAt})`, sql`${before.toISOString()}`),
-      ),
-    );
-
-  const nets = new Map<string, number>();
-  for (const r of rows) {
-    nets.set(r.fromWalletId, (nets.get(r.fromWalletId) ?? 0) - Number(r.amountSent));
-    nets.set(r.toWalletId, (nets.get(r.toWalletId) ?? 0) + Number(r.amountReceived));
-  }
-  return nets;
-}
-
-async function getTransferNetsByCurrency(userId: string, before: Date, isSavingAccount?: boolean) {
-  const nets = await getTransferNets(userId, before);
-  const userWallets = await db.query.wallets.findMany({
-    where: and(
-      eq(wallets.userId, userId),
-      isSavingAccount === undefined ? undefined : eq(wallets.isSavingAccount, isSavingAccount),
-    ),
-    columns: { id: true, currency: true },
-  });
-  return userWallets.map((w) => ({ currency: w.currency, net: nets.get(w.id) ?? 0 }));
-}
-
-async function convertGroupedNets(
-  grouped: { currency: string | null; net: string | number | null }[],
-  mainCurrency: string,
-): Promise<number> {
-  if (grouped.length === 0) return 0;
-  const rateCache = new Map<string, number>();
-  const conversions = await Promise.all(
-    grouped.map(async (row) => {
-      const fromCurrency = row.currency ?? mainCurrency;
-      const net = Number(row.net ?? 0);
-      if (fromCurrency === mainCurrency) return net;
-      if (rateCache.has(fromCurrency))
-        return net * rateCache.get(fromCurrency)!;
-      try {
-        const data = await getCurrentExchangeRate(fromCurrency, mainCurrency);
-        rateCache.set(fromCurrency, data.rate);
-        return net * data.rate;
-      } catch {
-        return net;
-      }
-    }),
-  );
-  return Number(conversions.reduce((a, v) => a + v, 0).toFixed(2));
-}
-
-/**
- * Digest-backed net worth for a month. Returns null if digests are empty (caller should fallback to tx scan).
- * Uses month-period digests for exact month-boundary cumulative sums.
- */
-export async function getNetWorthForMonthFromDigest(
-  userId: string,
-  month: number,
-  year: number,
-  mainCurrency: string,
-): Promise<number> {
-  const endExclusive = new Date(Date.UTC(year, month + 1, 1));
-
-  const grouped = await db
-    .select({
-      currency: wallets.currency,
-      net: sql<string>`sum(CAST(${walletDigest.income} AS numeric) + CAST(${walletDigest.adjustment} AS numeric) - CAST(${walletDigest.expense} AS numeric))`,
-    })
+    .select({ walletId: walletDigest.walletId, net: netSum })
     .from(walletDigest)
-    .leftJoin(wallets, eq(walletDigest.walletId, wallets.id))
+    .where(and(eq(walletDigest.userId, userId), before ? lt(walletDigest.day, before) : undefined))
+    .groupBy(walletDigest.walletId);
+  return new Map(rows.map((r) => [r.walletId, r.net]));
+}
+
+async function getNetBefore(userId: string, before: Date, mainCurrency: string, isSavingAccount?: boolean) {
+  const grouped = await db
+    .select({ currency: wallets.currency, net: netSum })
+    .from(walletDigest)
+    .innerJoin(wallets, eq(walletDigest.walletId, wallets.id))
     .where(
       and(
         eq(walletDigest.userId, userId),
-        eq(walletDigest.period, "month"),
-        lt(walletDigest.periodStart, endExclusive),
+        lt(walletDigest.day, before),
+        isSavingAccount === undefined ? undefined : eq(wallets.isSavingAccount, isSavingAccount),
       ),
     )
     .groupBy(wallets.currency);
-
-  const moved = await getTransferNetsByCurrency(userId, endExclusive);
-  return convertGroupedNets([...grouped, ...moved], mainCurrency);
+  const convert = await getConverter(mainCurrency);
+  const total = grouped.reduce((sum, row) => sum + convert(Number(row.net), row.currency), 0);
+  return Number(total.toFixed(2));
 }
 
-/**
- * Tot balance at an arbitrary cutoff (day-precision) via day digests.
- */
+export async function getNetWorthForMonthFromDigest(userId: string, month: number, year: number, mainCurrency: string): Promise<number> {
+  return getNetBefore(userId, new Date(Date.UTC(year, month + 1, 1)), mainCurrency);
+}
+
+/** Total balance at the end of the cutoff's day. */
 export async function getBalanceAtDateFromDigest(
   userId: string,
   cutoff: Date,
   mainCurrency: string,
   isSavingAccount?: boolean,
 ): Promise<number> {
-  const endInclusive = DateTime.fromJSDate(cutoff).endOf("day").toJSDate();
-
-  const moved = await getTransferNetsByCurrency(
-    userId,
-    new Date(endInclusive.getTime() + 1),
-    isSavingAccount,
-  );
-
-  if (isSavingAccount !== undefined) {
-    // Filter to saving accounts only via join condition
-    const grouped = await db
-      .select({
-        currency: wallets.currency,
-        net: sql<string>`sum(CAST(${walletDigest.income} AS numeric) + CAST(${walletDigest.adjustment} AS numeric) - CAST(${walletDigest.expense} AS numeric))`,
-      })
-      .from(walletDigest)
-      .innerJoin(wallets, eq(walletDigest.walletId, wallets.id))
-      .where(
-        and(
-          eq(walletDigest.userId, userId),
-          eq(walletDigest.period, "day"),
-          lte(walletDigest.periodStart, endInclusive),
-          eq(wallets.isSavingAccount, isSavingAccount),
-        ),
-      )
-      .groupBy(wallets.currency);
-    return convertGroupedNets([...grouped, ...moved], mainCurrency);
-  }
-
-  const grouped = await db
-    .select({
-      currency: wallets.currency,
-      net: sql<string>`sum(CAST(${walletDigest.income} AS numeric) + CAST(${walletDigest.adjustment} AS numeric) - CAST(${walletDigest.expense} AS numeric))`,
-    })
-    .from(walletDigest)
-    .leftJoin(wallets, eq(walletDigest.walletId, wallets.id))
-    .where(
-      and(
-        eq(walletDigest.userId, userId),
-        eq(walletDigest.period, "day"),
-        lte(walletDigest.periodStart, endInclusive),
-      ),
-    )
-    .groupBy(wallets.currency);
-
-  return convertGroupedNets([...grouped, ...moved], mainCurrency);
+  const endOfDay = getPeriodBounds(dayOf(cutoff, await getTimeZone(userId)), "day").end;
+  return getNetBefore(userId, new Date(endOfDay.getTime() + 1), mainCurrency, isSavingAccount);
 }
 
 export type PeriodSeriesPoint = {
@@ -337,8 +209,7 @@ export type PeriodSeriesPoint = {
 
 /**
  * Income/expense series between from..to for a given period.
- * If mainCurrency provided, also returns converted totals (per-period sum across wallets with rates).
- * Raw income/expense are in wallet-native currencies summed without conversion — converted fields are authoritative for multi-currency users.
+ * With mainCurrency, each day is converted at its own rate before being summed into the period.
  */
 export async function getIncomeExpenseSeriesFromDigest(
   userId: string,
@@ -348,126 +219,67 @@ export async function getIncomeExpenseSeriesFromDigest(
   mainCurrency?: string,
   walletId?: string,
 ): Promise<PeriodSeriesPoint[]> {
+  const zone = await getTimeZone(userId);
   const rows = await db
     .select({
-      periodStart: walletDigest.periodStart,
-      periodEnd: walletDigest.periodEnd,
-      currency: wallets.currency,
-      income: walletDigest.income,
-      expense: walletDigest.expense,
-      adjustment: walletDigest.adjustment,
-      count: walletDigest.count,
+      day: sql<string>`to_char(${walletDigest.day}, 'YYYY-MM-DD')`,
+      income: sql<string>`sum(${walletDigest.income})`,
+      expense: sql<string>`sum(${walletDigest.expense})`,
+      adjustment: sql<string>`sum(${walletDigest.adjustment})`,
+      incomeMain: sql<string>`sum(${walletDigest.incomeMain})`,
+      expenseMain: sql<string>`sum(${walletDigest.expenseMain})`,
+      adjustmentMain: sql<string>`sum(${walletDigest.adjustmentMain})`,
+      count: sql<number>`sum(${walletDigest.count})::int`,
     })
     .from(walletDigest)
-    .leftJoin(wallets, eq(walletDigest.walletId, wallets.id))
     .where(
       and(
         eq(walletDigest.userId, userId),
-        eq(walletDigest.period, period),
-        gte(walletDigest.periodStart, from),
-        lte(walletDigest.periodStart, to),
+        gte(walletDigest.day, dayOf(from, zone)),
+        lte(walletDigest.day, dayOf(to, zone)),
         walletId ? eq(walletDigest.walletId, walletId) : undefined,
       ),
     )
-    .orderBy(asc(walletDigest.periodStart));
+    .groupBy(walletDigest.day)
+    .orderBy(walletDigest.day);
 
-  // Group by periodStart (multiple wallets may share same periodStart)
-  const byPeriod = new Map<
-    string,
-    PeriodSeriesPoint & {
-      _byCurrency: Map<
-        string,
-        { income: number; expense: number; adjustment: number }
-      >;
-    }
-  >();
+  const convert = !!mainCurrency;
+  const byPeriod = new Map<number, PeriodSeriesPoint>();
 
   for (const r of rows) {
-    const key = new Date(r.periodStart).toISOString();
-    let entry = byPeriod.get(key);
-    if (!entry) {
-      entry = {
-        periodStart: new Date(r.periodStart),
-        periodEnd: new Date(r.periodEnd),
-        income: 0,
-        expense: 0,
-        adjustment: 0,
-        net: 0,
-        count: 0,
-        _byCurrency: new Map(),
+    const { start, end } = getPeriodBounds(new Date(`${r.day}T00:00:00Z`), period);
+    let point = byPeriod.get(start.getTime());
+    if (!point) {
+      point = {
+        periodStart: start, periodEnd: end, income: 0, expense: 0, adjustment: 0, net: 0, count: 0,
+        ...(convert && { incomeConverted: 0, expenseConverted: 0, netConverted: 0 }),
       };
-      byPeriod.set(key, entry);
+      byPeriod.set(start.getTime(), point);
     }
-    entry.income += Number(r.income ?? 0);
-    entry.expense += Number(r.expense ?? 0);
-    entry.adjustment += Number(r.adjustment ?? 0);
-    entry.count += Number(r.count ?? 0);
-    entry.net = entry.income + entry.adjustment - entry.expense;
-
-    if (mainCurrency) {
-      const cur = r.currency ?? mainCurrency;
-      const agg = entry._byCurrency.get(cur) ?? {
-        income: 0,
-        expense: 0,
-        adjustment: 0,
-      };
-      agg.income += Number(r.income ?? 0);
-      agg.expense += Number(r.expense ?? 0);
-      agg.adjustment += Number(r.adjustment ?? 0);
-      entry._byCurrency.set(cur, agg);
+    const income = Number(r.income), expense = Number(r.expense), adjustment = Number(r.adjustment);
+    point.income += income;
+    point.expense += expense;
+    point.adjustment += adjustment;
+    point.net += income + adjustment - expense;
+    point.count += r.count;
+    if (convert) {
+      point.incomeConverted! += Number(r.incomeMain);
+      point.expenseConverted! += Number(r.expenseMain);
+      point.netConverted! += Number(r.incomeMain) + Number(r.adjustmentMain) - Number(r.expenseMain);
     }
   }
 
-  const result: PeriodSeriesPoint[] = [];
-  const rateCache = new Map<string, number>();
-
-  for (const entry of byPeriod.values()) {
-    if (mainCurrency && entry._byCurrency.size > 0) {
-      let incConv = 0;
-      let expConv = 0;
-      let adjConv = 0;
-      for (const [cur, vals] of entry._byCurrency.entries()) {
-        let rate = 1;
-        if (cur !== mainCurrency) {
-          if (rateCache.has(cur)) rate = rateCache.get(cur)!;
-          else {
-            try {
-              const data = await getCurrentExchangeRate(cur, mainCurrency);
-              rate = data.rate;
-              rateCache.set(cur, rate);
-            } catch {
-              rate = 1;
-            }
-          }
-        }
-        incConv += vals.income * rate;
-        expConv += vals.expense * rate;
-        adjConv += vals.adjustment * rate;
-      }
-      result.push({
-        periodStart: entry.periodStart,
-        periodEnd: entry.periodEnd,
-        income: Number(entry.income.toFixed(2)),
-        expense: Number(entry.expense.toFixed(2)),
-        adjustment: Number(entry.adjustment.toFixed(2)),
-        net: Number(entry.net.toFixed(2)),
-        count: entry.count,
-        incomeConverted: Number(incConv.toFixed(2)),
-        expenseConverted: Number(expConv.toFixed(2)),
-        netConverted: Number((incConv + adjConv - expConv).toFixed(2)),
-      });
-    } else {
-      result.push({
-        periodStart: entry.periodStart,
-        periodEnd: entry.periodEnd,
-        income: Number(entry.income.toFixed(2)),
-        expense: Number(entry.expense.toFixed(2)),
-        adjustment: Number(entry.adjustment.toFixed(2)),
-        net: Number(entry.net.toFixed(2)),
-        count: entry.count,
-      });
-    }
-  }
-
-  return result;
+  const round = (v: number) => Number(v.toFixed(2));
+  return [...byPeriod.values()].map((p) => ({
+    ...p,
+    income: round(p.income),
+    expense: round(p.expense),
+    adjustment: round(p.adjustment),
+    net: round(p.net),
+    ...(convert && {
+      incomeConverted: round(p.incomeConverted!),
+      expenseConverted: round(p.expenseConverted!),
+      netConverted: round(p.netConverted!),
+    }),
+  }));
 }

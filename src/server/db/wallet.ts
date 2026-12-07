@@ -18,11 +18,12 @@ export const wallets = pgTable("wallet", {
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 255 }).notNull(),
-  balance: numeric("balance").default("0").notNull(),
   isSavingAccount: boolean("is_saving_account").default(false),
   savingAccountGoal: numeric("saving_account_goal").default("0"),
   description: varchar("description", { length: 255 }),
   iconName: varchar("icon_name", { length: 255 }),
+  // Archived wallets are hidden and closed at zero; their history stays
+  archivedAt: timestamp("archived_at"),
   currency: varchar("currency", { length: 255 }).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -33,5 +34,6 @@ export const walletsRelations = relations(wallets, ({ one, many }) => ({
   transactions: many(transactions, { relationName: "transactionWallet" }),
 }));
 
-export type Wallet = typeof wallets.$inferSelect;
+// `balance` isn't a column: the API adds it from the daily summaries
+export type Wallet = typeof wallets.$inferSelect & { balance: string };
 export type NewWallet = typeof wallets.$inferInsert;

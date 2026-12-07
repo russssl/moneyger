@@ -21,7 +21,7 @@ export default function ProfileSettings({...props}) {
   const { session } = props;
   const [email, setEmail] = useState(userSettings?.email ?? "");
   const [name, setName] = useState(userSettings?.name ?? "");
-  const [payday, setPayday] = useState<string>((userSettings as any)?.payday?.toString() ?? "not_set");
+  const [payday, setPayday] = useState<string>(userSettings?.payday?.toString() ?? "not_set");
   const [language, setLanguage] = useState<string | undefined>("en");
 
   const { t } = useTranslation("settings");
@@ -38,7 +38,7 @@ export default function ProfileSettings({...props}) {
     if (userSettings) {
       setEmail(userSettings?.email ?? "");
       setName(userSettings.name ?? "");
-      setPayday((userSettings as any)?.payday?.toString() ?? "not_set");
+      setPayday(userSettings?.payday?.toString() ?? "not_set");
     }
   }, [userSettings]);
   const { mutateAsync: saveUserSettingsMutation, isPending} = useMutation<{ payday?: number | null }, { message: string }>("/api/user", "POST", { invalidates: [["user", "me"]] });
@@ -110,10 +110,10 @@ export default function ProfileSettings({...props}) {
                     {payday === "not_set"
                       ? t("payday_not_set")
                       : (() => {
-                          const n = Number(payday)
-                          const suffix = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"
-                          return `${n}${suffix} of each month`
-                        })()}
+                        const n = Number(payday)
+                        const suffix = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"
+                        return `${n}${suffix} of each month`
+                      })()}
                   </span>
                   {payday !== "not_set" && (
                     <span
@@ -141,7 +141,6 @@ export default function ProfileSettings({...props}) {
                 <Calendar
                   mode="single"
                   month={new Date(2026, 0, 1)}
-                  onMonthChange={() => {}}
                   selected={payday !== "not_set" ? new Date(2026, 0, Number(payday)) : undefined}
                   onSelect={(d) => {
                     if (!d) return

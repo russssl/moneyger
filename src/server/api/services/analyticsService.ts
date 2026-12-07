@@ -2,34 +2,17 @@ import db from "@/server/db";
 import { wallets } from "@/server/db/wallet";
 import { transactions } from "@/server/db/transaction";
 import { categories } from "@/server/db/category";
-import { and, eq, gte, lte, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { DateTime } from "luxon";
-import { getCurrentExchangeRate } from "./wallets";
+import { getConverter, savedAmount } from "./rates";
+import { localTime, wallClock } from "./timezone";
 import {
   getIncomeExpenseSeriesFromDigest,
   getBalanceAtDateFromDigest,
+  getWalletBalances,
+  getTimeZone,
   type Period,
 } from "./digest";
-
-// Cached FX conversion helper for transaction-scan-based analytics.
-// Resolves one rate per currency per request and converts a raw amount to mainCurrency.
-const _rateCache = new Map<string, number>();
-export async function getConversionRate(
-  fromCurrency: string,
-  toCurrency: string,
-): Promise<number> {
-  if (fromCurrency === toCurrency) return 1;
-  const cacheKey = `${fromCurrency}->${toCurrency}`;
-  const cached = _rateCache.get(cacheKey);
-  if (cached !== undefined) return cached;
-  try {
-    const { rate } = await getCurrentExchangeRate(fromCurrency, toCurrency);
-    _rateCache.set(cacheKey, rate);
-    return rate;
-  } catch {
-    return 1;
-  }
-}
 
 // 2.1 Global Financial Snapshot
 export async function getGlobalSnapshot(
@@ -68,26 +51,15 @@ export async function getGlobalSnapshot(
 // 2.2 Wallet Overview – reuses existing getCurrentExchangeRate with local rate cache (same pattern as wallets.ts/digest.ts)
 export async function getWalletOverview(userId: string, mainCurrency: string) {
   const allWallets = await db.query.wallets.findMany({
-    where: eq(wallets.userId, userId),
+    where: and(eq(wallets.userId, userId), isNull(wallets.archivedAt)),
     orderBy: (w, { asc }) => [asc(w.name)],
   });
-  const rateCache = new Map<string, number>();
-  async function getRate(from: string): Promise<number> {
-    if (from === mainCurrency) return 1;
-    if (rateCache.has(from)) return rateCache.get(from)!;
-    try {
-      const { rate } = await getCurrentExchangeRate(from, mainCurrency);
-      rateCache.set(from, rate);
-      return rate;
-    } catch {
-      return 1;
-    }
-  }
+  const balances = await getWalletBalances(userId);
+  const convert = await getConverter(mainCurrency);
   let total = 0;
   const withConverted = await Promise.all(
     allWallets.map(async (w) => {
-      const rate = await getRate(w.currency);
-      const conv = Number(w.balance) * rate;
+      const conv = convert(Number(balances.get(w.id) ?? 0), w.currency);
       total += conv;
       return { ...w, convertedBalance: conv };
     }),
@@ -118,7 +90,7 @@ export async function getWalletOverview(userId: string, mainCurrency: string) {
       id: w.id,
       name: w.name,
       currency: w.currency,
-      balance: Number(w.balance),
+      balance: Number(balances.get(w.id) ?? 0),
       convertedBalance: Number(w.convertedBalance.toFixed(2)),
       contribution:
         total > 0 ? Number(((w.convertedBalance / total) * 100).toFixed(1)) : 0,
@@ -152,6 +124,7 @@ export async function getCategoryOverview(
   walletId?: string,
   mainCurrency = "USD",
 ) {
+  const zone = await getTimeZone(userId);
   const baseWhere = and(
     eq(transactions.userId, userId),
     eq(transactions.type, "expense"),
@@ -170,7 +143,7 @@ export async function getCategoryOverview(
       category: categories.name,
       categoryId: categories.id,
       currency: wallets.currency,
-      totalSpent: sql<string>`sum(${transactions.amount}::numeric)`.as(
+      totalSpent: sql<string>`sum(${savedAmount(mainCurrency)})`.as(
         "totalSpent",
       ),
       cnt: sql<number>`count(*)`.as("cnt"),
@@ -188,16 +161,12 @@ export async function getCategoryOverview(
   >();
   for (const r of topRows) {
     const cat = r.category ?? "Uncategorized";
-    const rate = await getConversionRate(
-      r.currency ?? mainCurrency,
-      mainCurrency,
-    );
     const entry = byCat.get(cat) ?? {
       categoryId: r.categoryId,
       total: 0,
       cnt: 0,
     };
-    entry.total += Number(r.totalSpent ?? 0) * rate;
+    entry.total += Number(r.totalSpent ?? 0);
     entry.cnt += Number(r.cnt ?? 0);
     byCat.set(cat, entry);
   }
@@ -238,7 +207,7 @@ export async function getCategoryOverview(
     .select({
       category: categories.name,
       currency: wallets.currency,
-      total: sql<string>`sum(${transactions.amount}::numeric)`.as("total"),
+      total: sql<string>`sum(${savedAmount(mainCurrency)})`.as("total"),
     })
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
@@ -249,7 +218,7 @@ export async function getCategoryOverview(
     .select({
       category: categories.name,
       currency: wallets.currency,
-      total: sql<string>`sum(${transactions.amount}::numeric)`.as("total"),
+      total: sql<string>`sum(${savedAmount(mainCurrency)})`.as("total"),
     })
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
@@ -261,11 +230,7 @@ export async function getCategoryOverview(
     const map = new Map<string, number>();
     for (const r of rows) {
       const cat = r.category ?? "Uncategorized";
-      const rate = await getConversionRate(
-        r.currency ?? mainCurrency,
-        mainCurrency,
-      );
-      map.set(cat, (map.get(cat) ?? 0) + Number(r.total ?? 0) * rate);
+      map.set(cat, (map.get(cat) ?? 0) + Number(r.total ?? 0));
     }
     return map;
   };
@@ -293,11 +258,11 @@ export async function getCategoryOverview(
     .select({
       category: categories.name,
       month:
-        sql<string>`to_char(${transactions.transaction_date}, 'YYYY-MM')`.as(
+        sql<string>`to_char(${localTime(transactions.transaction_date, zone)}, 'YYYY-MM')`.as(
           "month",
         ),
       currency: wallets.currency,
-      total: sql<string>`sum(${transactions.amount}::numeric)`.as("total"),
+      total: sql<string>`sum(${savedAmount(mainCurrency)})`.as("total"),
     })
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
@@ -314,19 +279,15 @@ export async function getCategoryOverview(
     .groupBy(
       categories.name,
       wallets.currency,
-      sql`to_char(${transactions.transaction_date}, 'YYYY-MM')`,
+      sql`to_char(${localTime(transactions.transaction_date, zone)}, 'YYYY-MM')`,
     );
   const volByCat = new Map<string, Map<string, number>>(); // category -> (month -> converted total)
   for (const r of monthly) {
     const c = r.category ?? "Uncategorized";
-    const rate = await getConversionRate(
-      r.currency ?? mainCurrency,
-      mainCurrency,
-    );
     const monthMap = volByCat.get(c) ?? new Map<string, number>();
     monthMap.set(
       r.month,
-      (monthMap.get(r.month) ?? 0) + Number(r.total ?? 0) * rate,
+      (monthMap.get(r.month) ?? 0) + Number(r.total ?? 0),
     );
     volByCat.set(c, monthMap);
   }
@@ -477,7 +438,7 @@ export async function getSpendingAnalytics(
   const rawAmounts = await db
     .select({
       id: transactions.id,
-      amount: transactions.amount,
+      amount: savedAmount(mainCurrency),
       transaction_date: transactions.transaction_date,
       description: transactions.description,
       currency: wallets.currency,
@@ -494,13 +455,7 @@ export async function getSpendingAnalytics(
       ),
     );
 
-  const convertedRows = await Promise.all(
-    rawAmounts.map(async (r) => {
-      const fromCurrency = r.currency ?? mainCurrency;
-      const rate = await getConversionRate(fromCurrency, mainCurrency);
-      return { ...r, amount: Number(r.amount ?? 0) * rate };
-    }),
-  );
+  const convertedRows = rawAmounts.map((r) => ({ ...r, amount: Number(r.amount ?? 0) }));
 
   const sorted = [...convertedRows].map((r) => r.amount).sort((a, b) => a - b);
   const median = sorted.length ? sorted[Math.floor(sorted.length / 2)]! : 0;
@@ -560,9 +515,10 @@ export async function getIncomeAnalytics(
   mainCurrency: string,
   walletId?: string,
 ) {
+  const zone = await getTimeZone(userId);
   const rawIncomes = await db
     .select({
-      amount: transactions.amount,
+      amount: savedAmount(mainCurrency),
       transaction_date: transactions.transaction_date,
       currency: wallets.currency,
     })
@@ -578,13 +534,7 @@ export async function getIncomeAnalytics(
       ),
     )
     .orderBy(transactions.transaction_date);
-  const incomes = await Promise.all(
-    rawIncomes.map(async (r) => {
-      const fromCurrency = r.currency ?? mainCurrency;
-      const rate = await getConversionRate(fromCurrency, mainCurrency);
-      return { ...r, amount: Number(r.amount ?? 0) * rate };
-    }),
-  );
+  const incomes = rawIncomes.map((r) => ({ ...r, amount: Number(r.amount ?? 0) }));
   const amounts = incomes.map((r) => Number(r.amount));
   const totalIncome = amounts.reduce((a, b) => a + b, 0);
   const avg = amounts.length ? totalIncome / amounts.length : 0;
@@ -599,9 +549,9 @@ export async function getIncomeAnalytics(
   const byDay = new Map<number, { amounts: number[]; months: Set<string> }>();
   for (const r of incomes) {
     if (!r.transaction_date) continue;
-    const d = new Date(r.transaction_date);
-    const day = d.getDate();
-    const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const d = wallClock(new Date(r.transaction_date), zone);
+    const day = d.getUTCDate();
+    const monthKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
     const entry = byDay.get(day) ?? { amounts: [], months: new Set<string>() };
     entry.amounts.push(Number(r.amount));
     entry.months.add(monthKey);
@@ -736,9 +686,10 @@ export async function getBehavioralAnalytics(
   payday?: number | null,
   mainCurrency = "USD",
 ) {
+  const zone = await getTimeZone(userId);
   const rawRows = await db
     .select({
-      amount: transactions.amount,
+      amount: savedAmount(mainCurrency),
       transaction_date: transactions.transaction_date,
       type: transactions.type,
       currency: wallets.currency,
@@ -756,13 +707,7 @@ export async function getBehavioralAnalytics(
 
   // Convert each row's amount into main currency so multi-wallet/multi-currency users
   // get meaningful hourly/weekday/payday aggregates instead of raw-currency sums.
-  const rows = await Promise.all(
-    rawRows.map(async (r) => {
-      const fromCurrency = r.currency ?? mainCurrency;
-      const rate = await getConversionRate(fromCurrency, mainCurrency);
-      return { ...r, amount: Number(r.amount ?? 0) * rate };
-    }),
-  );
+  const rows = rawRows.map((r) => ({ ...r, amount: Number(r.amount ?? 0) }));
 
   const byHour = Array.from({ length: 24 }, () => 0);
   const byHourCount = Array.from({ length: 24 }, () => 0);
@@ -781,21 +726,21 @@ export async function getBehavioralAnalytics(
   if (payday != null) {
     for (const r of rows) {
       if (r.type !== "income" || !r.transaction_date) continue;
-      const d = new Date(r.transaction_date);
-      const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-      const isPaydayIncome = d.getDate() === payday || (payday > dim && d.getDate() === dim);
-      if (isPaydayIncome) paydayMonths.add(`${d.getFullYear()}-${d.getMonth()}`);
+      const d = wallClock(new Date(r.transaction_date), zone);
+      const dim = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      const isPaydayIncome = d.getUTCDate() === payday || (payday > dim && d.getUTCDate() === dim);
+      if (isPaydayIncome) paydayMonths.add(`${d.getUTCFullYear()}-${d.getUTCMonth()}`);
     }
   }
 
   for (const r of rows) {
     if (!r.transaction_date) continue;
-    const d = new Date(r.transaction_date);
-    const h = d.getHours();
+    const d = wallClock(new Date(r.transaction_date), zone);
+    const h = d.getUTCHours();
     const amount = Number(r.amount);
     byHour[h]! += amount;
     byHourCount[h]! += 1;
-    const day = d.getDay();
+    const day = d.getUTCDay();
     weekday[day]! += amount;
     const isWeekend = day === 0 || day === 6;
     if (isWeekend) {
@@ -806,13 +751,9 @@ export async function getBehavioralAnalytics(
       weekdayT.total += amount;
     }
     if (payday != null) {
-      const daysInMonth = new Date(
-        d.getFullYear(),
-        d.getMonth() + 1,
-        0,
-      ).getDate();
-      const matchesDay = d.getDate() === payday || (payday > daysInMonth && d.getDate() === daysInMonth);
-      const isPayday = matchesDay && paydayMonths.has(`${d.getFullYear()}-${d.getMonth()}`);
+      const daysInMonth = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      const matchesDay = d.getUTCDate() === payday || (payday > daysInMonth && d.getUTCDate() === daysInMonth);
+      const isPayday = matchesDay && paydayMonths.has(`${d.getUTCFullYear()}-${d.getUTCMonth()}`);
       if (isPayday) {
         paydayCount += 1;
         paydayTotal += amount;
@@ -827,9 +768,9 @@ export async function getBehavioralAnalytics(
   const emotional = rows
     .filter((r) => {
       if (!r.transaction_date || r.type !== "expense") return false;
-      const d = new Date(r.transaction_date);
-      const h = d.getHours();
-      const day = d.getDay();
+      const d = wallClock(new Date(r.transaction_date), zone);
+      const h = d.getUTCHours();
+      const day = d.getUTCDay();
       const amount = Number(r.amount);
       const isEveningWeekend = (day === 5 || day === 6) && h >= 18;
       return isEveningWeekend && amount > 100;

@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import LoadingButton from "@/client/components/common/loading-button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/client/components/ui/card";
-import { IconPicker, Icon, type IconName } from "@/client/components/ui/icon-picker";
+import { IconPicker, Icon } from "@/client/components/ui/icon-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/client/components/ui/select";
 import { Skeleton } from "@/client/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/client/components/ui/tabs";

@@ -39,6 +39,10 @@ export const env = createEnv({
       .transform((v) => v === "true" || v === "1"),
     EXCHANGE_RATE_URL: z.string().url().default("https://api.fxratesapi.com/"),
     EXCHANGE_RATE_API_KEY: z.string().optional(),
+    SUPPORTED_CURRENCIES: z
+      .string()
+      .default("USD,EUR,PLN,GBP,CHF,JPY,UAH,CZK")
+      .transform((v) => v.split(",").map((c) => c.trim().toUpperCase()).filter(Boolean)),
     REDIS_URL: z.string().url().default("redis://localhost:6379"),
     PORT: z.string().default("3000"),
     PUBLIC_APP_URL: z.string().url(),
@@ -79,6 +83,7 @@ export const env = createEnv({
     SMTP_SECURE: process.env.SMTP_SECURE,
     EXCHANGE_RATE_URL: process.env.EXCHANGE_RATE_URL,
     EXCHANGE_RATE_API_KEY: process.env.EXCHANGE_RATE_API_KEY,
+    SUPPORTED_CURRENCIES: process.env.SUPPORTED_CURRENCIES,
     REDIS_URL: process.env.REDIS_URL,
     PORT: process.env.PORT,
     PUBLIC_APP_URL: process.env.PUBLIC_APP_URL,

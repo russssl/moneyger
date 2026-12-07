@@ -1,4 +1,4 @@
-import { type ReactNode } from "react"
+import { type ReactNode, useEffect } from "react"
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar"
 import { AppSidebar } from "@/client/components/layout/app-sidebar"
 import { BottomBar } from "@/client/components/layout/bottom-bar"
@@ -8,6 +8,14 @@ import { useAuth } from "@/client/hooks/use-auth"
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const { data: session } = useAuth()
+  const userId = session?.user.id
+
+  // Days and months in stats follow the browser's time zone
+  useEffect(() => {
+    if (!userId) return
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    void fetch("/api/user", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ timezone }) })
+  }, [userId])
 
   return (
     <>

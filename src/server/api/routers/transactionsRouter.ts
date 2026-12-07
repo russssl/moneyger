@@ -8,13 +8,23 @@ import db from "@/server/db";
 import { type NewTransaction, transactions } from "@/server/db/transaction";
 import {  wallets } from "@/server/db/wallet";
 import { categories } from "@/server/db/category";
-import { getCurrentExchangeRate } from "../services/wallets";
-import { adjustBalances } from "../services/balances";
 import { type NewTransfer, transfers } from "@/server/db/transfer";
+import { convertExact, saveRate } from "../services/rates";
 import { HTTPException } from "hono/http-exception";
-import { incrementDigest, incrementDigestForTransfer } from "../services/digest";
+import { incrementDigest, incrementDigestForTransfer, lockLedger } from "../services/digest";
 
 const transactionsRouter = new Hono<AuthVariables>();
+
+/** History of an archived wallet is read-only, otherwise it would no longer close at zero. */
+async function assertOpenWallets(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], transaction: { id: string; walletId: string }) {
+  const transfer = await tx.query.transfers.findFirst({ where: eq(transfers.transactionId, transaction.id) });
+  const involved = await tx.query.wallets.findMany({
+    where: inArray(wallets.id, [transaction.walletId, ...(transfer ? [transfer.toWalletId] : [])]),
+  });
+  if (involved.some((w) => w.archivedAt)) {
+    throw new HTTPException(400, { message: "This transaction belongs to a deleted wallet and can't be changed." });
+  }
+}
 
 transactionsRouter.get("/", authenticated, zValidator("query", z.object({
   walletId: z.string().optional(),
@@ -117,7 +127,7 @@ transactionsRouter.get("/:id", authenticated, zValidator("param", z.object({
 transactionsRouter.post("/", authenticated, zValidator("json", z.object({
   walletId: z.string(),
   toWalletId: z.string().optional(),
-  amount: z.number().positive("Amount must be positive").finite(),
+  amount: z.number().positive("Amount must be positive").finite().multipleOf(0.01, "Use at most two decimals"),
   transaction_date: z.coerce.date().refine((d) => !isNaN(d.getTime()), { message: "Invalid date" }),
   description: z.string().max(255),
   categoryId: z.string().optional(),
@@ -140,6 +150,7 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
   const { walletId, toWalletId, amount, transaction_date, description, categoryId, type } = c.req.valid("json");
 
   const transactionData = await db.transaction(async (tx) => {
+    await lockLedger(tx, user.id);
 
     const wallet = await tx.query.wallets.findFirst({
       where: and(
@@ -148,7 +159,7 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
       ),
     });
 
-    if (!wallet) {
+    if (!wallet || wallet.archivedAt) {
       throw new HTTPException(404, { message: "We couldn't find that wallet." });
     }
 
@@ -179,8 +190,8 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
 
 
     if (type !== "transfer") {
-      await adjustBalances(tx, user.id, [[walletId, type === "income" ? amount : -amount]]);
-      await incrementDigest(tx, { walletId, userId: user.id, amount, type, transaction_date }, 1);
+      await saveRate(tx, transaction.id, wallet.currency, user.currency ?? "USD");
+      await incrementDigest(tx, { id: transaction.id, walletId, userId: user.id, amount, type, transaction_date }, 1);
       return transaction;
     }
     
@@ -195,7 +206,7 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
       ),
     });
 
-    if (!wallet?.currency || !destinationWallet?.currency) {
+    if (!wallet?.currency || !destinationWallet?.currency || destinationWallet.archivedAt) {
       throw new HTTPException(404, { message: "We couldn't find one of the wallets needed for this transfer." });
     }
 
@@ -208,18 +219,12 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
       amountReceived: String(amount),
       exchangeRate: "1",
     }
-    if (wallet.currency !== destinationWallet.currency) {
-      const exchangeRateData = await getCurrentExchangeRate(wallet.currency, destinationWallet.currency);
-      transfer.exchangeRate = String(exchangeRateData.rate);
-      transfer.amountReceived = String(amount * exchangeRateData.rate);
-    }
+    const rate = await saveRate(tx, transaction.id, wallet.currency, destinationWallet.currency);
+    transfer.exchangeRate = String(rate);
+    transfer.amountReceived = await convertExact(tx, transfer.amountSent, transfer.exchangeRate);
 
-    await adjustBalances(tx, user.id, [
-      [walletId, -amount],
-      [toWalletId, Number(transfer.amountReceived)],
-    ]);
     await tx.insert(transfers).values(transfer).execute();
-    await incrementDigestForTransfer(tx, walletId, toWalletId, user.id, transaction_date, 1);
+    await incrementDigestForTransfer(tx, transfer, user.id, transaction_date, 1);
 
     return transaction;
   });
@@ -229,7 +234,7 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
 transactionsRouter.post("/:id", authenticated, zValidator("param", z.object({
   id: z.string(),
 })), zValidator("json", z.object({
-  amount: z.number().positive("Amount must be positive").finite(),
+  amount: z.number().positive("Amount must be positive").finite().multipleOf(0.01, "Use at most two decimals"),
   transaction_date: z.coerce.date().refine((d) => !isNaN(d.getTime()), { message: "Invalid date" }),
   description: z.string().max(255),
   categoryId: z.string().optional(),
@@ -240,14 +245,15 @@ async (c) => {
   const { amount, transaction_date, description, categoryId } = c.req.valid("json");
   
   const transactionData = await db.transaction(async (tx) => {
-    // Row lock: a concurrent edit or delete waits, then sees the committed amount
+    await lockLedger(tx, user.id);
     const [transaction] = await tx.select().from(transactions).where(and(
       eq(transactions.id, id),
       eq(transactions.userId, user.id),
-    )).for("update");
+    ));
     if (!transaction) {
       throw new HTTPException(404, { message: "We couldn't find that transaction." });
     }
+    await assertOpenWallets(tx, transaction);
     if (transaction.type === "transfer" && categoryId !== undefined) {
       throw new HTTPException(400, { message: "Cannot change category for transfers" });
     }
@@ -276,31 +282,9 @@ async (c) => {
 
 
     if (updatedTransaction.type !== "transfer") {
-      const wallet = await tx.query.wallets.findFirst({
-        where: and(
-          eq(wallets.id, transaction.walletId),
-          eq(wallets.userId, user.id),
-        ),
-      });
-      if (!wallet) {
-        throw new HTTPException(404, { message: "We couldn't find that wallet." });
-      }
-
-      const oldAmount = Number(transaction.amount);
-      const delta = amount - oldAmount;
-      const balanceAdjustment = updatedTransaction.type === "income" || updatedTransaction.type === "adjustment"
-        ? delta
-        : updatedTransaction.type === "expense"
-          ? -delta
-          : 0;
-      if (updatedTransaction.type !== "income" && updatedTransaction.type !== "expense" && updatedTransaction.type !== "adjustment") {
-        throw new HTTPException(400, { message: "Invalid transaction type." });
-      }
-
-      await adjustBalances(tx, user.id, [[transaction.walletId, balanceAdjustment]]);
       // digest: revert old, apply new (handles date/amount changes)
-      await incrementDigest(tx, { walletId: transaction.walletId, userId: user.id, amount: transaction.amount, type: transaction.type, transaction_date: transaction.transaction_date }, -1);
-      await incrementDigest(tx, { walletId: updatedTransaction.walletId, userId: user.id, amount: updatedTransaction.amount, type: updatedTransaction.type, transaction_date: updatedTransaction.transaction_date }, 1);
+      await incrementDigest(tx, { walletId: transaction.walletId, userId: user.id, amount: transaction.amount, type: transaction.type, transaction_date: transaction.transaction_date, id: transaction.id }, -1);
+      await incrementDigest(tx, { walletId: updatedTransaction.walletId, userId: user.id, amount: updatedTransaction.amount, type: updatedTransaction.type, transaction_date: updatedTransaction.transaction_date, id: updatedTransaction.id }, 1);
     } else if (updatedTransaction.type === "transfer") {
 
       const transfer = await tx.query.transfers.findFirst({
@@ -327,28 +311,16 @@ async (c) => {
         throw new HTTPException(404, { message: "We couldn't find that wallet." });
       }
 
-      // Revert old transfer, then apply new amount with current exchange rate
-      let newExchangeRate = "1";
-      let newAmountReceived = String(amount);
+      // A new amount is converted at the rate the transfer was made with
       const newAmountSent = String(amount);
-      if (fromWallet.currency !== toWallet.currency) {
-        const exchangeRateData = await getCurrentExchangeRate(fromWallet.currency, toWallet.currency);
-        newExchangeRate = String(exchangeRateData.rate);
-        newAmountReceived = String(amount * exchangeRateData.rate);
-      }
-
-      await adjustBalances(tx, user.id, [
-        [transfer.fromWalletId, Number(transfer.amountSent) - Number(newAmountSent)],
-        [transfer.toWalletId, Number(newAmountReceived) - Number(transfer.amountReceived)],
-      ]);
+      const newAmountReceived = await convertExact(tx, newAmountSent, transfer.exchangeRate);
       await tx.update(transfers).set({
         amountSent: newAmountSent,
         amountReceived: newAmountReceived,
-        exchangeRate: newExchangeRate,
       }).where(and(eq(transfers.transactionId, transaction.id), eq(transfers.userId, user.id))).execute();
-      // digest: revert old transfer (old date/amount) and apply new
-      await incrementDigestForTransfer(tx, transfer.fromWalletId, transfer.toWalletId, user.id, new Date(transaction.transaction_date ?? new Date()), -1);
-      await incrementDigestForTransfer(tx, transfer.fromWalletId, transfer.toWalletId, user.id, new Date(updatedTransaction.transaction_date ?? new Date()), 1);
+      // digest: revert old transfer (old date/amounts) and apply new
+      await incrementDigestForTransfer(tx, transfer, user.id, new Date(transaction.transaction_date ?? new Date()), -1);
+      await incrementDigestForTransfer(tx, { ...transfer, amountSent: newAmountSent, amountReceived: newAmountReceived }, user.id, new Date(updatedTransaction.transaction_date ?? new Date()), 1);
 
     } else {
       throw new HTTPException(400, { message: "Invalid transaction type." });
@@ -370,15 +342,16 @@ transactionsRouter.delete("/:id", authenticated, zValidator("param", z.object({
   const { id } = c.req.valid("param");
 
   const transaction = await db.transaction(async (tx) => {
-    // Row lock: a concurrent edit or delete waits, then sees the committed amount
+    await lockLedger(tx, user.id);
     const [transaction] = await tx.select().from(transactions).where(and(
       eq(transactions.id, id),
       eq(transactions.userId, user.id),
-    )).for("update");
+    ));
 
     if (!transaction) {
       throw new HTTPException(404, { message: "We couldn't find that transaction." });
     }
+    await assertOpenWallets(tx, transaction);
 
     const wallet = await tx.query.wallets.findFirst({
       where: and(
@@ -393,15 +366,7 @@ transactionsRouter.delete("/:id", authenticated, zValidator("param", z.object({
 
     if (transaction.type !== "transfer") {
 
-      // Removing an income or adjustment must decrease the balance (mirror of create);
-      // removing an expense increases it back.
-      const reversal =
-        transaction.type === "income" || transaction.type === "adjustment"
-          ? -Number(transaction.amount)
-          : Number(transaction.amount);
-      await adjustBalances(tx, user.id, [[transaction.walletId, reversal]]);
-
-      await incrementDigest(tx, { walletId: transaction.walletId, userId: user.id, amount: transaction.amount, type: transaction.type, transaction_date: transaction.transaction_date }, -1);
+      await incrementDigest(tx, { walletId: transaction.walletId, userId: user.id, amount: transaction.amount, type: transaction.type, transaction_date: transaction.transaction_date, id: transaction.id }, -1);
 
       // delete transaction
       await tx.delete(transactions).where(eq(transactions.id, transaction.id)).execute();
@@ -432,12 +397,8 @@ transactionsRouter.delete("/:id", authenticated, zValidator("param", z.object({
       throw new HTTPException(404, { message: "We couldn't find the destination wallet for this transfer." });
     }
 
-    await incrementDigestForTransfer(tx, transfer.fromWalletId, transfer.toWalletId, user.id, new Date(transaction.transaction_date ?? new Date()), -1);
+    await incrementDigestForTransfer(tx, transfer, user.id, new Date(transaction.transaction_date ?? new Date()), -1);
 
-    await adjustBalances(tx, user.id, [
-      [transaction.walletId, Number(transfer.amountSent)],
-      [transfer.toWalletId, -Number(transfer.amountReceived)],
-    ]);
     await tx.delete(transfers).where(and(
       eq(transfers.transactionId, transaction.id),
       eq(transfers.userId, user.id),

@@ -6,6 +6,10 @@ import { z } from "zod";
 import { authenticated, type AuthVariables, getUserData } from "../authenticate";
 import { zValidator } from "@hono/zod-validator";
 import db from "@/server/db";
+import { lockLedger, rebuildDigests } from "../services/digest";
+import { addRatesFor } from "../services/rates";
+import { env } from "@/env";
+import { isTimeZone } from "../services/timezone";
 import { createRateLimiter } from "../middleware/rateLimit";
 import bcrypt from "bcryptjs";
 
@@ -56,15 +60,14 @@ userRouter.post("/setPassword", authenticated, createRateLimiter("sensitive"), z
   return c.json({ message: "Password set successfully" });
 });
 
-const ALLOWED_CURRENCIES = ["USD", "EUR", "GBP", "JPY", "PLN", "CHF", "UAH", "CZK"] as const;
-
 userRouter.post("/", authenticated, zValidator("json", z.object({
-  currency: z.string().optional().refine((v) => !v || (ALLOWED_CURRENCIES as readonly string[]).includes(v), { message: `Currency must be one of: ${ALLOWED_CURRENCIES.join(", ")}` }),
+  currency: z.string().optional().refine((v) => !v || env.SUPPORTED_CURRENCIES.includes(v), { message: `Currency must be one of: ${env.SUPPORTED_CURRENCIES.join(", ")}` }),
+  timezone: z.string().refine(isTimeZone, "Unknown time zone").optional(),
   payday: z.number().int().min(1).max(31).nullable().optional(),
 })), async (c) => {
   const { user } = await getUserData(c);
 
-  const { currency, payday } = c.req.valid("json");
+  const { currency, payday, timezone } = c.req.valid("json");
 
   const userData = await db.query.user.findFirst({
     where: eq(users.id, user.id),
@@ -77,9 +80,18 @@ userRouter.post("/", authenticated, zValidator("json", z.object({
   const updateData: Record<string, unknown> = {};
   if (typeof currency !== "undefined") updateData.currency = currency;
   if (typeof payday !== "undefined") updateData.payday = payday;
+  if (timezone && timezone !== userData.timezone) updateData.timezone = timezone;
 
   if (Object.keys(updateData).length > 0) {
-    await db.update(users).set(updateData).where(eq(users.id, user.id)).execute();
+    await db.transaction(async (tx) => {
+      await tx.update(users).set(updateData).where(eq(users.id, user.id)).execute();
+      // Summaries hold amounts in the main currency
+      if (currency || updateData.timezone) {
+        await lockLedger(tx, user.id);
+        if (currency) await addRatesFor(tx, user.id, currency);
+        await rebuildDigests(tx, user.id);
+      }
+    });
   }
 
   return c.json({ message: "User updated successfully" });

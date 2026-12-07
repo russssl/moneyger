@@ -3,7 +3,7 @@ import { TrashIcon, ArrowLeftRightIcon, ArrowDownIcon, ArrowUpIcon } from "lucid
 import { type TransactionWithCategory } from "@/server/db/transaction"
 import { formatCurrency } from "@/client/hooks/currencies"
 import { LoadingSpinner } from "@/client/components/ui/loading"
-import { Icon, type IconName } from "@/client/components/ui/icon-picker"
+import { Icon } from "@/client/components/ui/icon-picker"
 
 interface TransactionItemProps {
   transaction: TransactionWithCategory

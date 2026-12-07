@@ -14,6 +14,7 @@ export const user = pgTable("user", {
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
   twoFactorEnabled: boolean("two_factor_enabled").default(false),
+  timezone: text("timezone").default("UTC").notNull(),
   currency: text("currency").default("USD"),
   payday: integer("payday"),
 });

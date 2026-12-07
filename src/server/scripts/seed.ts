@@ -1,6 +1,7 @@
-import { user, wallets, transactions, transfers, categories, walletDigest } from "../db/schema";
+import { user, wallets, transactions, transfers, categories } from "../db/schema";
+import { rebuildDigests } from "../api/services/digest";
 import db from "../db";
-import { and, eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { auth } from "@/server/lib/auth";
 import crypto from "crypto";
 import { execSync } from "child_process";
@@ -50,38 +51,6 @@ async function seedDemoUser() {
     savings: ["Savings", "Vault", "Rainy Day", "Future Fund"],
     travel: ["Travel", "Trip Fund", "Holiday"],
     housing: ["Home", "Rent", "Mortgage"],
-  };
-
-  const digestMap = new Map<string, typeof walletDigest.$inferInsert>();
-  const getPeriodBounds = (date: Date, period: "day" | "week" | "month") => {
-    const dt = DateTime.fromJSDate(date);
-    if (period === "day") return { start: dt.startOf("day").toJSDate(), end: dt.endOf("day").toJSDate() };
-    if (period === "week") { const s = dt.minus({ days: dt.weekday - 1 }).startOf("day"); return { start: s.toJSDate(), end: s.plus({ days: 6 }).endOf("day").toJSDate() }; }
-    return { start: dt.startOf("month").toJSDate(), end: dt.endOf("month").toJSDate() };
-  };
-  const bumpDigest = (walletId: string, userId: string, type: string, amount: number, date: Date) => {
-    for (const period of ["day", "week", "month"] as const) {
-      const { start, end } = getPeriodBounds(date, period);
-      const key = `${walletId}|${period}|${start.toISOString()}`;
-      let e = digestMap.get(key);
-      if (!e) { e = { walletId, userId, period, periodStart: start, periodEnd: end, income: "0", expense: "0", adjustment: "0", count: 0 }; digestMap.set(key, e); }
-      if (type === "income") e.income = String(Number(e.income ?? 0) + amount);
-      else if (type === "expense") e.expense = String(Number(e.expense ?? 0) + amount);
-      else if (type === "adjustment") e.adjustment = String(Number(e.adjustment ?? 0) + amount);
-      e.count = Number(e.count ?? 0) + 1;
-    }
-  };
-  const bumpDigestTransfer = (from: string, to: string, userId: string, date: Date) => {
-    for (const period of ["day", "week", "month"] as const) {
-      const { start, end } = getPeriodBounds(date, period);
-      // Match runtime incrementDigestForTransfer: only the SOURCE wallet's count is
-      // incremented so user-level aggregates count each transfer once (no double count).
-      // `to` (destination) is intentionally not counted here.
-      const key = `${from}|${period}|${start.toISOString()}`;
-      let e = digestMap.get(key);
-      if (!e) { e = { walletId: from, userId, period, periodStart: start, periodEnd: end, income: "0", expense: "0", adjustment: "0", count: 0 }; digestMap.set(key, e); }
-      e.count = Number(e.count ?? 0) + 1;
-    }
   };
 
   console.log("🧠 Preparing categories...");
@@ -162,7 +131,6 @@ async function seedDemoUser() {
       id: walletId,
       userId: demoUser.id,
       name: `${baseName} · ${currency} ${String((currencyWallets[currency] ?? 0) + 1).padStart(2, "0")}`,
-      balance: String(initialBalance),
       isSavingAccount: isSaving,
       savingAccountGoal: String(savingGoal),
       description: isSaving ? "Long term savings" : "Daily spending",
@@ -188,9 +156,8 @@ async function seedDemoUser() {
   const adjustDate = new Date(startDate);
   const adjustmentTxs: typeof transactions.$inferInsert[] = [];
   for (const w of walletsToInsert) {
-    const init = Number(w.balance ?? 0);
+    const init = walletBalanceById.get(w.id!) ?? 0;
     if (init !== 0) {
-      bumpDigest(w.id!, demoUser.id, "adjustment", init, adjustDate);
       adjustmentTxs.push({ userId: demoUser.id, walletId: w.id!, amount: String(init), type: "adjustment", transaction_date: adjustDate, description: "Initial balance" });
     }
   }
@@ -254,7 +221,6 @@ async function seedDemoUser() {
           const cat = catByName.get("Salary")!;
           const txDate = new Date(day); txDate.setHours(randInt(8, 10), randInt(0, 59));
           walletBalanceById.set(walletId, (walletBalanceById.get(walletId) ?? 0) + amt);
-          bumpDigest(walletId, demoUser.id, "income", amt, txDate);
           batch.push({ userId: demoUser.id, walletId, amount: String(amt), type: "income", categoryId: cat.id, transaction_date: txDate, description: pick(prof.desc) });
           if (batch.length >= INSERT_BATCH_SIZE) await flushBatch();
           continue;
@@ -267,7 +233,6 @@ async function seedDemoUser() {
         amt = Math.round(amt * (month === 12 ? 1.4 : 1)); const cat = catByName.get("Bonus")!;
         const txDate = new Date(day); txDate.setHours(10, randInt(0, 59));
         walletBalanceById.set(walletId, (walletBalanceById.get(walletId) ?? 0) + amt);
-        bumpDigest(walletId, demoUser.id, "income", amt, txDate);
         batch.push({ userId: demoUser.id, walletId, amount: String(amt), type: "income", categoryId: cat.id, transaction_date: txDate, description: pick(prof.desc) });
         if (batch.length >= INSERT_BATCH_SIZE) await flushBatch();
       }
@@ -279,7 +244,6 @@ async function seedDemoUser() {
         amt = Math.round(amt); const cat = catByName.get(name)!;
         const txDate = new Date(day); txDate.setHours(randInt(9, 18), randInt(0, 59));
         walletBalanceById.set(walletId, (walletBalanceById.get(walletId) ?? 0) + amt);
-        bumpDigest(walletId, demoUser.id, "income", amt, txDate);
         batch.push({ userId: demoUser.id, walletId, amount: String(amt), type: "income", categoryId: cat.id, transaction_date: txDate, description: pick(prof.desc) });
         if (batch.length >= INSERT_BATCH_SIZE) await flushBatch();
       }
@@ -292,7 +256,6 @@ async function seedDemoUser() {
         if ((walletBalanceById.get(walletId) ?? 0) - amt < -500) { /* allow slight overdraft but not huge */ amt = Math.min(amt, (walletBalanceById.get(walletId) ?? 0) + 500); if (amt < 50) continue; }
         const txDate = new Date(day); txDate.setHours(9, randInt(0, 30));
         walletBalanceById.set(walletId, (walletBalanceById.get(walletId) ?? 0) - amt);
-        bumpDigest(walletId, demoUser.id, "expense", amt, txDate);
         batch.push({ userId: demoUser.id, walletId, amount: String(amt), type: "expense", categoryId: cat.id, transaction_date: txDate, description: pick(prof.desc) });
         if (batch.length >= INSERT_BATCH_SIZE) await flushBatch();
         continue;
@@ -304,7 +267,6 @@ async function seedDemoUser() {
         amt = Math.round(amt * 100) / 100; const cat = catByName.get("Subscriptions")!;
         const txDate = new Date(day); txDate.setHours(randInt(8, 12), randInt(0, 59));
         walletBalanceById.set(walletId, (walletBalanceById.get(walletId) ?? 0) - amt);
-        bumpDigest(walletId, demoUser.id, "expense", amt, txDate);
         batch.push({ userId: demoUser.id, walletId, amount: String(amt), type: "expense", categoryId: cat.id, transaction_date: txDate, description: pick(prof.desc) });
         if (batch.length >= INSERT_BATCH_SIZE) await flushBatch();
       }
@@ -320,7 +282,6 @@ async function seedDemoUser() {
         const cat = catByName.get("Groceries")!;
         const txDate = new Date(day); txDate.setHours(randInt(10, 19), randInt(0, 59));
         walletBalanceById.set(walletId, bal - amt);
-        bumpDigest(walletId, demoUser.id, "expense", amt, txDate);
         batch.push({ userId: demoUser.id, walletId, amount: String(amt), type: "expense", categoryId: cat.id, transaction_date: txDate, description: `${pick(prof.desc)} • ${["Lidl","Biedronka","Carrefour","Whole Foods"][randInt(0,3)]}` });
         if (batch.length >= INSERT_BATCH_SIZE) await flushBatch();
         if (Math.random() < 0.15 && insertedTx < SEED_TRANSACTIONS) { // sometimes 2nd grocery same day
@@ -328,7 +289,6 @@ async function seedDemoUser() {
           amt2 = Math.round(amt2 * 100) / 100;
           const txDate2 = new Date(day); txDate2.setHours(randInt(17, 20), randInt(0, 59));
           walletBalanceById.set(walletId, (walletBalanceById.get(walletId) ?? 0) - amt2);
-          bumpDigest(walletId, demoUser.id, "expense", amt2, txDate2);
           batch.push({ userId: demoUser.id, walletId, amount: String(amt2), type: "expense", categoryId: cat.id, transaction_date: txDate2, description: pick(prof.desc) });
           if (batch.length >= INSERT_BATCH_SIZE) await flushBatch();
         }
@@ -360,7 +320,6 @@ async function seedDemoUser() {
           const hour = catName === "Dining" ? randInt(11, 21) : catName === "Entertainment" ? randInt(18, 23) : catName === "Transport" ? randInt(7, 9) : randInt(10, 20);
           txDate.setHours(hour, randInt(0, 59));
           walletBalanceById.set(walletId, bal - amt);
-          bumpDigest(walletId, demoUser.id, "expense", amt, txDate);
           batch.push({ userId: demoUser.id, walletId, amount: String(amt), type: "expense", categoryId: cat.id, transaction_date: txDate, description: pick(prof.desc) });
           if (batch.length >= INSERT_BATCH_SIZE) await flushBatch();
           if (insertedTx >= SEED_TRANSACTIONS) break;
@@ -382,7 +341,6 @@ async function seedDemoUser() {
     const amt = normalAmount(prof.min, prof.max);
     const dt = DateTime.fromJSDate(baseDate).minus({ days: randInt(0, DAYS_SPREAD) }).toJSDate();
     walletBalanceById.set(walletId, (walletBalanceById.get(walletId) ?? 0) - amt);
-    bumpDigest(walletId, demoUser.id, "expense", amt, dt);
     batch.push({ userId: demoUser.id, walletId, amount: String(amt), type: "expense", categoryId: cat.id, transaction_date: dt, description: pick(prof.desc) });
     if (batch.length >= INSERT_BATCH_SIZE) await flushBatch();
   }
@@ -438,7 +396,6 @@ async function seedDemoUser() {
 
     walletBalanceById.set(fromWalletId, fromBal - amount);
     walletBalanceById.set(toWalletId, (walletBalanceById.get(toWalletId) ?? 0) + amountReceived);
-    bumpDigestTransfer(fromWalletId, toWalletId, demoUser.id, date);
 
     transferTxBatch.push({ userId: demoUser.id, walletId: fromWalletId, amount: String(amount), type: "transfer", transaction_date: date, description: isSavingTransfer ? "Savings" : "Transfer" });
     transferBatch.push({ userId: demoUser.id, transactionId: "", fromWalletId, toWalletId, amountSent: String(amount), amountReceived: String(amountReceived), exchangeRate: String(exchangeRate), createdAt: date, updatedAt: date });
@@ -451,20 +408,20 @@ async function seedDemoUser() {
   await flushTransfers();
   console.log(`💾 Transfers created: ${transfersCreated.toLocaleString()}.`);
 
-  console.log("🏦 Syncing final wallet balances...");
-  for (const w of walletsToInsert) {
-    const finalBalance = walletBalanceById.get(w.id!) ?? 0;
-    await db.update(wallets).set({ balance: String(Math.round(finalBalance * 100) / 100) }).where(and(eq(wallets.id, w.id!), eq(wallets.userId, demoUser.id)));
-  }
-
-  console.log(`📊 Inserting ${digestMap.size.toLocaleString()} digests...`);
-  const digests = [...digestMap.values()];
-  for (let i = 0; i < digests.length; i += INSERT_BATCH_SIZE) {
-    const chunk = digests.slice(i, i + INSERT_BATCH_SIZE);
-    await db.insert(walletDigest).values(chunk);
-    if (i % (INSERT_BATCH_SIZE * 10) === 0) console.log(`✅ Digests ${Math.min(i + chunk.length, digests.length).toLocaleString()} / ${digests.length.toLocaleString()}`);
-  }
-  console.log(`✅ Digests inserted: ${digests.length.toLocaleString()}`);
+  console.log("💱 Saving transaction rates...");
+  // Fixed demo rates per USD. Main currency is USD; transfers record their own pair.
+  await db.execute(sql`
+    with per_usd(code, value) as (values ('USD', 1.0), ('EUR', 0.92), ('GBP', 0.79), ('PLN', 4.0), ('JPY', 150.0))
+    insert into transaction_rate (transaction_id, "from", "to", rate)
+    select t.id, w.currency, coalesce(dest.currency, 'USD'), coalesce(f.exchange_rate, 1 / p.value)
+    from "transaction" t
+    join wallet w on w.id = t.wallet_id
+    join per_usd p on p.code = w.currency
+    left join transfer f on f.transaction_id = t.id
+    left join wallet dest on dest.id = f.to_wallet_id
+    where t.user_id = ${demoUser.id}`);
+  console.log("📊 Building daily summaries...");
+  await db.transaction((tx) => rebuildDigests(tx, demoUser.id));
   console.log("✨ Realistic seeding complete, email: demo@demo.com, password: Tr0ub4dor&3-Correct-Horse-Battery-Staple");
 }
 

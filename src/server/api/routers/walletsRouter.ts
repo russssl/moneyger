@@ -4,22 +4,26 @@ import { authenticated, getUserData } from "../authenticate";
 import { zValidator } from "@hono/zod-validator"
 import { z } from "zod";
 import { wallets } from "@/server/db/wallet";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import db from "@/server/db";
+import { env } from "@/env";
 import { calculateTotalBalance, getCurrentExchangeRate } from "../services/wallets";
 import { transactions } from "@/server/db/transaction";
+import { transfers } from "@/server/db/transfer";
+import { saveRate } from "../services/rates";
 import { HTTPException } from "hono/http-exception";
-import { incrementDigest } from "../services/digest";
+import { getWalletBalances, incrementDigest, lockLedger } from "../services/digest";
 
 const walletsRouter = new Hono<AuthVariables>();
 
 walletsRouter.get("/", authenticated, async (c) => {
   const { user } = await getUserData(c);
   const res_wallets = await db.query.wallets.findMany({
-    where: eq(wallets.userId, user.id),
+    where: and(eq(wallets.userId, user.id), isNull(wallets.archivedAt)),
     orderBy: (wallets, { asc }) => [asc(wallets.name)],
   });
-  return c.json(res_wallets);
+  const balances = await getWalletBalances(user.id);
+  return c.json(res_wallets.map((w) => ({ ...w, balance: balances.get(w.id) ?? "0" })));
 });
 
 walletsRouter.get("/full", authenticated, async (c) => {
@@ -103,18 +107,21 @@ walletsRouter.get("/:id", authenticated, async (c) => {
       eq(wallets.id, id),
     ),
   });
-  return c.json(res_wallet);
+  if (!res_wallet) {
+    throw new HTTPException(404, { message: "We couldn't find that wallet." });
+  }
+  const balances = await getWalletBalances(user.id);
+  return c.json({ ...res_wallet, balance: balances.get(res_wallet.id) ?? "0" });
 });
 
-const ALLOWED_CURRENCIES_WALLET = ["USD", "EUR", "GBP", "JPY", "PLN", "CHF", "UAH", "CZK"] as const;
 walletsRouter.post("/", authenticated, zValidator(
   "json",
   z.object({
     name: z.string().trim().min(1).max(50),
-    currency: z.string().refine((v) => (ALLOWED_CURRENCIES_WALLET as readonly string[]).includes(v), { message: `Currency must be one of: ${ALLOWED_CURRENCIES_WALLET.join(", ")}` }),
+    currency: z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), { message: `Currency must be one of: ${env.SUPPORTED_CURRENCIES.join(", ")}` }),
     isSavingAccount: z.boolean().optional(),
     savingAccountGoal: z.number().min(0).max(1_000_000_000).optional(),
-    balance: z.number().finite().min(-1_000_000_000).max(1_000_000_000).optional(),
+    balance: z.number().finite().multipleOf(0.01).min(-1_000_000_000).max(1_000_000_000).optional(),
     iconName: z.string().max(50).optional(),
   }),
 ), async (c) => {
@@ -123,13 +130,13 @@ walletsRouter.post("/", authenticated, zValidator(
   const wallet = await db.transaction(async (tx) => {
     const { name, currency, isSavingAccount, balance, savingAccountGoal, iconName } = c.req.valid("json");
     
+    await lockLedger(tx, user.id);
     const result = await tx.insert(wallets).values({
       userId: user.id,
       name,
       currency,
       isSavingAccount: isSavingAccount ?? false,
       savingAccountGoal: String(savingAccountGoal ?? 0),
-      balance: String(balance ?? 0),
       iconName: iconName ?? undefined,
     }).returning();
 
@@ -148,10 +155,11 @@ walletsRouter.post("/", authenticated, zValidator(
         transaction_date: new Date(),
         description: "Initial balance",
       } as typeof transactions.$inferInsert;
-      await tx.insert(transactions).values(transactionValues).execute();
-      await incrementDigest(tx, { walletId: wallet.id, userId: user.id, amount: String(balance), type: "adjustment", transaction_date: new Date() }, 1);
+      const [opening] = await tx.insert(transactions).values(transactionValues).returning();
+      await saveRate(tx, opening!.id, currency, user.currency ?? "USD");
+      await incrementDigest(tx, { id: opening!.id, walletId: wallet.id, userId: user.id, amount: String(balance), type: "adjustment", transaction_date: new Date() }, 1);
     }
-    return wallet;
+    return { ...wallet, balance: String(balance ?? 0) };
   });
   return c.json(wallet);
 });
@@ -160,7 +168,7 @@ walletsRouter.post("/:id", authenticated, zValidator(
   "json",
   z.object({
     name: z.string().trim().min(1).max(50),
-    currency: z.string().refine((v) => (ALLOWED_CURRENCIES_WALLET as readonly string[]).includes(v), { message: `Currency must be one of: ${ALLOWED_CURRENCIES_WALLET.join(", ")}` }),
+    currency: z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), { message: `Currency must be one of: ${env.SUPPORTED_CURRENCIES.join(", ")}` }),
     isSavingAccount: z.boolean().optional(),
     savingAccountGoal: z.number().min(0).max(1_000_000_000).optional(),
     iconName: z.string().max(50).optional(),
@@ -173,6 +181,16 @@ walletsRouter.post("/:id", authenticated, zValidator(
   
     const { name, currency, isSavingAccount, savingAccountGoal, iconName } = c.req.valid("json");
     
+    await lockLedger(tx, user.id);
+    const existing = await tx.query.wallets.findFirst({ where: and(eq(wallets.userId, user.id), eq(wallets.id, id)) });
+    if (existing && existing.currency !== currency) {
+      const used = await tx.query.transactions.findFirst({ where: eq(transactions.walletId, id) });
+      const received = await tx.query.transfers.findFirst({ where: eq(transfers.toWalletId, id) });
+      if (used || received) {
+        throw new HTTPException(400, { message: "This wallet already has transactions, so its currency can't be changed." });
+      }
+    }
+
     const wallet = await tx.update(wallets).set({
       name,
       currency,
@@ -196,14 +214,35 @@ walletsRouter.post("/:id", authenticated, zValidator(
 walletsRouter.delete("/:id", authenticated, async (c) => {
   const { user } = await getUserData(c);
   const { id } = c.req.param();
-  const deletedWallets = await db.delete(wallets).where(and(
-    eq(wallets.userId, user.id),
-    eq(wallets.id, id),
-  )).returning({ id: wallets.id }).execute();
+  await db.transaction(async (tx) => {
+    await lockLedger(tx, user.id);
+    const wallet = await tx.query.wallets.findFirst({
+      where: and(eq(wallets.userId, user.id), eq(wallets.id, id), isNull(wallets.archivedAt)),
+    });
+    if (!wallet) {
+      throw new HTTPException(404, { message: "We couldn't find that wallet." });
+    }
 
-  if (!deletedWallets.length) {
-    throw new HTTPException(404, { message: "We couldn't find that wallet." });
-  }
+    const used = await tx.query.transactions.findFirst({ where: eq(transactions.walletId, id) });
+    const received = await tx.query.transfers.findFirst({ where: eq(transfers.toWalletId, id) });
+    if (!used && !received) {
+      await tx.delete(wallets).where(eq(wallets.id, id));
+      return;
+    }
+
+    // Close at zero so totals stay right without special cases, then hide
+    const balance = (await getWalletBalances(user.id)).get(id) ?? "0";
+    if (Number(balance) !== 0) {
+      const amount = balance.startsWith("-") ? balance.slice(1) : `-${balance}`;
+      const date = new Date();
+      const [closing] = await tx.insert(transactions).values({
+        userId: user.id, walletId: id, amount, type: "adjustment", transaction_date: date, description: "Wallet closed",
+      }).returning();
+      await saveRate(tx, closing!.id, wallet.currency, user.currency ?? "USD");
+      await incrementDigest(tx, { id: closing!.id, walletId: id, userId: user.id, amount, type: "adjustment", transaction_date: date }, 1);
+    }
+    await tx.update(wallets).set({ archivedAt: new Date() }).where(eq(wallets.id, id));
+  });
 
   return c.json({ message: "Wallet deleted successfully" });
 });

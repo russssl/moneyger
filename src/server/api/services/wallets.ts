@@ -1,12 +1,12 @@
 import db from "@/server/db";
 import { type Transaction } from "@/server/db/transaction";
-import { and, eq, lte, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { env } from "@/env";
 import { redis } from "@/server/api/cache/cache";
 import { type Wallet, wallets } from "@/server/db/wallet";
 import { DateTime } from "luxon";
-import { walletDigest } from "@/server/db/digest";
-import { getTransferNets } from "./digest";
+import { dayOf, getPeriodBounds, getTimeZone, getWalletBalances } from "./digest";
+import { getConverter } from "./rates";
 
 /**
  * class to interact with exchange rate API
@@ -78,7 +78,7 @@ class CurrencyApi {
     }
 
     try {
-      const symbols = "USD,EUR,PLN,GBP,CHF,JPY,UAH,CZK";
+      const symbols = env.SUPPORTED_CURRENCIES.join(",");
       const res = await fetch(`${this.url}/latest?base=${currency}&symbols=${symbols}`, {
         headers: {
           "Authorization": `Bearer ${this.apiKey}`,
@@ -110,7 +110,7 @@ class CurrencyApi {
 
   async getAllExchangeRates() {
     // Always fetch from USD base to get all currencies in one request
-    // This way we only need 1 request per hour instead of 8
+    // This way we only need 1 request per day instead of one per currency
     const cache = await redis();
     const cacheKey = "exchange_rate:all";
     const raw = await cache.get(cacheKey);
@@ -121,13 +121,13 @@ class CurrencyApi {
       const age = Date.now() - (cached.timestamp || 0);
       const ageInHours = age / 3600000; // Convert to hours
       
-      // If data is fresh (< 1 hour), return it
-      if (ageInHours < 1) {
+      // If data is fresh (< 1 day), return it
+      if (ageInHours < 24) {
         cached.isStale = false;
         return cached;
       }
       
-      // Data is stale (> 1 hour), try to fetch fresh data
+      // Data is stale (> 1 day), try to fetch fresh data
       try {
         const data = await this.fetchData("USD");
         
@@ -222,6 +222,13 @@ class CurrencyApi {
   }
 }
 
+const currencyApi = () => new CurrencyApi(env.EXCHANGE_RATE_URL, env.EXCHANGE_RATE_API_KEY);
+
+/** Latest USD-based rates (cached). */
+export async function getLatestRates(): Promise<Record<string, number>> {
+  return (await currencyApi().getAllExchangeRates()).rates;
+}
+
 export async function getCurrentExchangeRate(fromCurrency: string, toCurrency: string) {
   const api = new CurrencyApi(env.EXCHANGE_RATE_URL, env.EXCHANGE_RATE_API_KEY);
   return api.convert(fromCurrency, toCurrency);
@@ -238,6 +245,7 @@ type WalletTrends = {
 }
 
 type WalletWithTransactions = Wallet & {
+  balance: string;
   transactions: Transaction[];
 }
 
@@ -246,43 +254,23 @@ export async function calculateTotalBalance(userId: string, userMainCurrency: st
     throw new Error("User main currency not found");
   }
 
-  const cutoff = startDate ? DateTime.fromJSDate(startDate).endOf("day").toJSDate() : DateTime.now().endOf("day").toJSDate();
+  const cutoff = getPeriodBounds(dayOf(startDate ?? new Date(), await getTimeZone(userId)), "day").end;
 
-  const rateCache = new Map<string, number>();
-  async function getRate(from: string): Promise<number> {
-    if (from === userMainCurrency) return 1;
-    if (rateCache.has(from)) return rateCache.get(from)!;
-    const data = await getCurrentExchangeRate(from, userMainCurrency);
-    rateCache.set(from, data.rate);
-    return data.rate;
-  }
-
-  const perWalletNets = await db
-    .select({
-      walletId: walletDigest.walletId,
-      net: sql<string>`coalesce(sum(CAST(${walletDigest.income} AS numeric) + CAST(${walletDigest.adjustment} AS numeric) - CAST(${walletDigest.expense} AS numeric)), 0)`,
-    })
-    .from(walletDigest)
-    .where(and(eq(walletDigest.userId, userId), eq(walletDigest.period, "day"), lte(walletDigest.periodStart, cutoff)))
-    .groupBy(walletDigest.walletId);
-
-  const netByWallet = new Map<string, number>();
-  for (const r of perWalletNets) netByWallet.set(r.walletId, Number(r.net ?? 0));
-
-  const transferNets = await getTransferNets(userId, new Date(cutoff.getTime() + 1));
+  const balances = await getWalletBalances(userId, new Date(cutoff.getTime() + 1));
 
   const allWallets = await db.query.wallets.findMany({
     where: and(eq(wallets.userId, userId), isSavingAccount ? eq(wallets.isSavingAccount, true) : undefined),
     orderBy: (wallets, { asc }) => [asc(wallets.name)],
   });
 
+  // Balances are holdings, so they are valued at the latest rate
+  const convert = await getConverter(userMainCurrency);
   let totalBalance = 0;
   const resWallets: WalletWithTransactions[] = [];
   for (const w of allWallets) {
-    const net = (netByWallet.get(w.id) ?? 0) + (transferNets.get(w.id) ?? 0);
-    const rate = await getRate(w.currency);
-    totalBalance += net * rate;
-    resWallets.push({ ...w, balance: String(net), transactions: [] as Transaction[] });
+    totalBalance += convert(Number(balances.get(w.id) ?? 0), w.currency);
+    // Archived wallets still count towards past totals, but are not listed
+    if (!w.archivedAt) resWallets.push({ ...w, balance: balances.get(w.id) ?? "0", transactions: [] as Transaction[] });
   }
 
   return {

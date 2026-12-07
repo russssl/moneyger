@@ -90,6 +90,12 @@ export const auth = betterAuth({
       enabled: true,
     },
     additionalFields: {
+      timezone: {
+        type: "string",
+        required: false,
+        defaultValue: "UTC",
+        input: false,
+      },
       currency: {
         type: "string",
         required: false,

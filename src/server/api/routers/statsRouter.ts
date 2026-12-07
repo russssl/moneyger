@@ -12,6 +12,9 @@ import db from "@/server/db";
 import { getNetWorthForMonth } from "../services/spendingsService";
 import { calculateWalletTrends } from "../services/wallets";
 import * as Analytics from "../services/analyticsService";
+import { getTimeZone } from "../services/digest";
+import { wallClock } from "../services/timezone";
+import { savedAmount } from "../services/rates";
 
 const statsRouter = new Hono<AuthVariables>();
 
@@ -19,25 +22,21 @@ statsRouter.get("/net-worth", authenticated, async (c) => {
   const { user } = await getUserData(c);
 
   // Return net worth for the last 12 months (UTC to avoid timezone off-by-one)
-  const now = new Date();
+  const now = wallClock(new Date(), await getTimeZone(user.id));
   const months: Date[] = [];
   for (let i = 11; i >= 0; i--) {
-    months.push(new Date(Date.UTC(now.getFullYear(), now.getMonth() - i, 1)));
+    months.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)));
   }
   const currency = user.currency ?? "USD";
   const points = await Promise.all(
     months.map(async (d) => {
-      try {
-        const netWorth = await getNetWorthForMonth(
-          user.id,
-          d.getUTCMonth(),
-          d.getUTCFullYear(),
-          currency,
-        );
-        return { month: d.toISOString().slice(0, 7), netWorth };
-      } catch {
-        return { month: d.toISOString().slice(0, 7), netWorth: 0 };
-      }
+      const netWorth = await getNetWorthForMonth(
+        user.id,
+        d.getUTCMonth(),
+        d.getUTCFullYear(),
+        currency,
+      );
+      return { month: d.toISOString().slice(0, 7), netWorth };
     }),
   );
 
@@ -66,7 +65,7 @@ statsRouter.get(
       .select({
         category: categories.name,
         currency: wallets.currency,
-        totalSpent: sql<number>`sum(${transactions.amount})`.as("totalSpent"),
+        totalSpent: sql<number>`sum(${savedAmount(mainCurrency)})`.as("totalSpent"),
       })
       .from(transactions)
       .leftJoin(categories, eq(transactions.categoryId, categories.id))
@@ -90,15 +89,10 @@ statsRouter.get(
     // Convert each per-currency total into main currency, then aggregate back per category
     const converted = new Map<string, number>();
     for (const row of spendingData) {
-      const fromCurrency = row.currency ?? mainCurrency;
-      const rate =
-        fromCurrency === mainCurrency
-          ? 1
-          : await Analytics.getConversionRate(fromCurrency, mainCurrency);
       const cat = row.category ?? "Uncategorized";
       converted.set(
         cat,
-        (converted.get(cat) ?? 0) + Number(row.totalSpent ?? 0) * rate,
+        (converted.get(cat) ?? 0) + Number(row.totalSpent ?? 0),
       );
     }
 
