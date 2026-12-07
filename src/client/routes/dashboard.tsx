@@ -10,6 +10,7 @@ import IncomeExpenseChart from "@/client/components/stats/income-expense-chart"
 import { Navigate } from "@tanstack/react-router"
 import { PageContainer, PageHeading } from "@/client/components/layout/page-heading"
 import FlowChart from "@/client/components/stats/flow-chart"
+import BudgetsCard from "@/client/components/budgets/budgets-card"
 import UpcomingCard from "@/client/components/recurring/upcoming-card"
 import { AppLayout } from "@/client/components/app-layout"
 
@@ -38,6 +39,7 @@ function DashboardPage() {
             <div className="lg:col-span-5"><TotalBalance /></div>
             <div className="lg:col-span-7"><TransactionList /></div>
             <div className="min-w-0 lg:col-span-12"><FlowChart /></div>
+            <BudgetsCard className="lg:col-span-12" />
             <UpcomingCard className="lg:col-span-12" />
             <div className="flex lg:col-span-6"><NetWorthChart className="w-full" /></div>
             <div className="flex lg:col-span-6"><IncomeExpenseChart className="w-full" /></div>

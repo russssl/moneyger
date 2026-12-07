@@ -66,7 +66,7 @@ function CategoryRow({
       <Button
         variant="ghost"
         size="icon"
-        className="h-7 w-7 sm:h-8 sm:w-8 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity text-destructive hover:text-destructive hover:bg-destructive/10"
+        className="h-7 w-7 sm:h-8 sm:w-8 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity text-negative hover:text-negative hover:bg-destructive/10"
         onClick={() => void onDelete(category.id)}
         disabled={isDeletePending}
       >

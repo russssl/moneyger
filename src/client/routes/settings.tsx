@@ -70,7 +70,7 @@ function SettingsPage() {
                   </CardHeader>
                   <CardContent className="space-y-6">
                     <div className="space-y-2">
-                      <h3 className="font-medium text-destructive">{t("delete_account")}</h3>
+                      <h3 className="font-medium text-negative">{t("delete_account")}</h3>
                       <p className="text-sm text-muted-foreground">{t("delete_account_description")}</p>
                       <DeleteAccountDialog />
                     </div>

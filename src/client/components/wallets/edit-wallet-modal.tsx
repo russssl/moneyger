@@ -99,10 +99,10 @@ export default function EditWalletModal({
   // Create mutations for wallet operations
   const { t } = useTranslation("finances");
   const createWallet = useMutation<any, NewWallet>("/api/wallets", "POST", {
-    invalidates: [["wallets"]],
+    invalidates: [["wallets"], ["stats"]],
   });
   const updateWallet = useMutation<any, Wallet>(`/api/wallets/${id}`, "POST", {
-    invalidates: [["wallets"]],
+    invalidates: [["wallets"], ["stats"]],
   });
   const {
     mutateAsync: deleteWallet,
@@ -112,7 +112,7 @@ export default function EditWalletModal({
     (data) => `/api/wallets/${data.id}`,
     "DELETE",
     {
-      invalidates: [["wallets"]],
+      invalidates: [["wallets"], ["stats"]],
     }
   );
   const [state, dispatch] = useReducer(walletFormReducer, initialState);

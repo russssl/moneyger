@@ -16,7 +16,8 @@ import {
   ArrowRight,
   PiggyBank,
   ReceiptText,
-  Repeat
+  Repeat,
+  Target
 } from "lucide-react";
 
 export default function MainBreadcrumb() {
@@ -30,6 +31,7 @@ export default function MainBreadcrumb() {
     if (segment === "dashboard") return <BarChart3 className="h-4 w-4" />;
     if (segment === "transactions") return <ReceiptText className="h-4 w-4" />;
     if (segment === "wallets") return <CreditCard className="h-4 w-4" />;
+    if (segment === "budgets") return <Target className="h-4 w-4" />;
     if (segment === "recurring") return <Repeat className="h-4 w-4" />;
     if (segment === "savings") return <PiggyBank className="h-4 w-4" />;
     if (segment === "categories") return <Tag className="h-4 w-4" />;

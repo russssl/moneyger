@@ -12,7 +12,7 @@ import { type RecurringItem } from "@/server/db/recurring"
 
 export const useRecurring = () => useFetch<RecurringItem[]>("/api/recurring", { queryKey: ["recurring"] })
 
-const invalidates = [["recurring"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]]
+const invalidates = [["recurring"], ["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]]
 
 function Row({ item, manage }: { item: RecurringItem; manage: boolean }) {
   const { t } = useTranslation("recurring")
@@ -51,7 +51,7 @@ function Row({ item, manage }: { item: RecurringItem; manage: boolean }) {
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+          className="h-8 w-8 text-muted-foreground hover:text-negative"
           aria-label={tGeneral("delete")}
           disabled={busy}
           onClick={() => { if (window.confirm(t("confirm_delete"))) run(remove.mutateAsync({ id: item.id })) }}

@@ -86,7 +86,7 @@ export default function EditTransactionModal({
 
   const { data: walletsData, isLoading: isLoadingWallets } = useFetch<WalletType[]>(open ? "/api/wallets" : null, { queryKey: ["wallets", "list"] });
   const createTransaction = useMutation<any, NewTransaction>("/api/transactions", "POST", {
-    invalidates: [["transactions"], ["wallets"], ["wallets", "full"], ["stats", "net-worth"], ["stats"]],
+    invalidates: [["budgets"], ["transactions"], ["wallets"], ["wallets", "full"], ["stats", "net-worth"], ["stats"]],
   });
   
   const sameWallet = selectedFirstWallet && selectedSecondWallet && selectedFirstWallet === selectedSecondWallet;

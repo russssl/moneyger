@@ -110,7 +110,7 @@ function VerifyEmailPage() {
             <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded bg-muted">
               {status === "verifying" && <MailCheck className="h-6 w-6 animate-pulse text-muted-foreground" />}
               {status === "success" && <CheckCircle className="h-6 w-6 text-positive" />}
-              {status === "error" && <XCircle className="h-6 w-6 text-destructive" />}
+              {status === "error" && <XCircle className="h-6 w-6 text-negative" />}
               {status === "idle" && <MailCheck className="h-6 w-6 text-muted-foreground" />}
             </div>
             <CardTitle className="text-xl">

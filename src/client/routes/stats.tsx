@@ -21,6 +21,8 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/client/comp
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/client/components/ui/tooltip"
 import { RotateCcw, TrendingUp, PiggyBank, Target, Activity, Shield, LayoutDashboard, Receipt, HandCoins, Layers, Brain, CircleHelp } from "lucide-react"
 import { DateRangePicker } from "@/client/components/ui/date-range-picker"
+import BudgetHistory from "@/client/components/budgets/budget-history"
+import BudgetsCard from "@/client/components/budgets/budgets-card"
 import FlowChart from "@/client/components/stats/flow-chart"
 import NetWorthChart from "@/client/components/stats/net-worth-chart"
 import IncomeExpenseChart from "@/client/components/stats/income-expense-chart"
@@ -233,6 +235,9 @@ function OverviewTab({ period, walletId, fromDate, toDate, wallets: _wallets }: 
 
       <FlowChart from={fromDate ?? undefined} to={toDate ?? undefined} walletId={walletId === "all" ? undefined : walletId} />
 
+      {/* Budgets cover every wallet, so they are only shown unfiltered */}
+      {walletId === "all" && <BudgetsCard />}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6">
         <div className="lg:col-span-6"><NetWorthChart /></div>
         <div className="lg:col-span-6"><IncomeExpenseChart period={period as any} walletId={walletId === "all" ? undefined : walletId} from={fromDate ?? undefined} to={toDate ?? undefined} /></div>
@@ -441,6 +446,7 @@ function SpendingTab({ period: _period, walletId, fromDate, toDate }: { period: 
 
   return (
     <div className="space-y-4 md:space-y-6">
+      {walletId === "all" && <BudgetHistory from={fromDate ?? undefined} to={toDate ?? undefined} />}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6">
         <div className="lg:col-span-6"><SpendingCategoryChart startDate={fromDate} endDate={toDate} walletId={walletId === "all" ? null : walletId} /></div>
         <Card className="lg:col-span-6">

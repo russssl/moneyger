@@ -56,7 +56,7 @@ export default function PasswordsInput({
         />
       </div>
       {!isPasswordValid && confirmPassword.length > 0 && (
-        <p className="flex items-center gap-1.5 text-xs text-destructive">
+        <p className="flex items-center gap-1.5 text-xs text-negative">
           <AlertCircle size={14} aria-hidden="true" />
           {t("passwords_do_not_match")}
         </p>

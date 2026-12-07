@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { ChartLine, Home, Menu, PiggyBank, ReceiptText, Repeat, Settings } from "lucide-react"
+import { ChartLine, Home, Menu, PiggyBank, ReceiptText, Repeat, Settings, Target } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   DropdownMenu,
@@ -23,6 +23,7 @@ export function BottomBar({ updateList }: { updateList: () => void }) {
   ]
   const more = [
     { to: "/recurring", icon: Repeat, label: tBreadcrumbs("recurring") },
+    { to: "/budgets", icon: Target, label: tBreadcrumbs("budgets") },
     { to: "/savings", icon: PiggyBank, label: tBreadcrumbs("savings") },
     { to: "/settings", icon: Settings, label: t("settings") },
   ]

@@ -84,9 +84,9 @@ export function AttackModeBanner() {
         <DialogHeader>
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-              <AlertTriangle className="h-6 w-6 text-destructive" />
+              <AlertTriangle className="h-6 w-6 text-negative" />
             </div>
-            <DialogTitle className="text-2xl font-bold text-destructive">
+            <DialogTitle className="text-2xl font-bold text-negative">
               App is not available now
             </DialogTitle>
           </div>

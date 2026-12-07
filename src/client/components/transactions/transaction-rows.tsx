@@ -19,7 +19,7 @@ function useDeleteTransaction() {
   const mutation = useMutation<{ id: string }, unknown>(
     (data) => `/api/transactions/${data.id}`,
     "DELETE",
-    { invalidates: [["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]] },
+    { invalidates: [["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]] },
   )
 
   const remove = async (id: string) => {
@@ -86,7 +86,7 @@ function Row({ transaction, showDate, onDelete, onRepeat, isDeleting }: {
       <Button
         variant="ghost"
         size="icon"
-        className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+        className="h-8 w-8 shrink-0 text-muted-foreground hover:text-negative focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
         aria-label={t("delete")}
         disabled={isDeleting}
         onClick={() => onDelete(transaction.id)}

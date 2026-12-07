@@ -69,7 +69,7 @@ export default function RecurringForm({ open, onOpenChange, draft }: {
 
   const { data: wallets } = useFetch<Wallet[]>("/api/wallets", { queryKey: ["wallets", "list"] })
   const create = useMutation<Record<string, unknown>, unknown>("/api/recurring", "POST", {
-    invalidates: [["recurring"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]],
+    invalidates: [["recurring"], ["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]],
   })
 
   const isTransfer = form.type === "transfer"

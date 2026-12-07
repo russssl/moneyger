@@ -52,7 +52,7 @@ export default function TotalBalance() {
 
   return (
     <div className="h-full">
-      <Card className={cn("w-full h-full flex flex-col", "bg-card")}>
+      <Card className="w-full h-full flex flex-col">
         <CardHeader className="pb-3 sm:pb-6 flex flex-row items-center justify-between gap-2 space-y-0">
           <CardTitle className="text-base">{t("wallets_title")}</CardTitle>
         </CardHeader>

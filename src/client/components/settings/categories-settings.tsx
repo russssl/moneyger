@@ -78,7 +78,7 @@ function LoadDefaultsModal({
           <ModalDescription>{t("load_default_categories_description")}</ModalDescription>
         </ModalHeader>
         <ModalBody className="space-y-4">
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p className="text-sm text-negative">{error}</p>}
           {templates.length === 0 && !error && <p className="text-sm text-muted-foreground">{t("no_categories")}</p>}
           <div className="space-y-2 max-h-64 overflow-y-auto">
             {templates.map((template, index) => (
@@ -89,7 +89,7 @@ function LoadDefaultsModal({
                   </div>
                   <span className="font-medium text-sm truncate">{t(template.key)}</span>
                 </div>
-                <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => remove(index)}>
+                <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-negative hover:text-negative hover:bg-destructive/10" onClick={() => remove(index)}>
                   <Trash2 className="w-4 h-4" />
                 </Button>
               </div>
@@ -225,7 +225,7 @@ export default function CategoriesSettings() {
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onEdit}>
           <Pencil className="w-4 h-4" />
         </Button>
-        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={onDelete}>
+        <Button variant="ghost" size="icon" className="h-8 w-8 text-negative hover:text-negative hover:bg-destructive/10" onClick={onDelete}>
           <Trash2 className="w-4 h-4" />
         </Button>
       </div>
