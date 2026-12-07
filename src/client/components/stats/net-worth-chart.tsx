@@ -6,7 +6,7 @@ import { ErrorAlert } from "@/client/components/common/error-alert"
 import { useFetch } from "@/client/hooks/use-api"
 import { StatCard, StatCardLabel, StatCardValue, StatCardDelta } from "@/client/components/ui/stat-card"
 import { useTranslation } from "react-i18next"
-import { cn } from "@/client/lib/utils"
+import { cn, calendarDate } from "@/client/lib/utils"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/client/components/ui/tooltip"
 import { CircleHelp } from "lucide-react"
 
@@ -78,7 +78,7 @@ export default function NetWorthChart({ className }: { className?: string | unde
 
   const chartData =
     data?.map((point) => {
-      const d = new Date(point.month)
+      const d = calendarDate(point.month)
       const label = Number.isNaN(d.getTime())
         ? point.month
         : `${d.toLocaleString(undefined, { month: "short" })} ${d.getFullYear()}`

@@ -14,7 +14,8 @@ import { calculateWalletTrends } from "../services/wallets";
 import * as Analytics from "../services/analyticsService";
 import { getTimeZone } from "../services/digest";
 import { wallClock } from "../services/timezone";
-import { savedAmount } from "../services/rates";
+import { rateInto, savedAmount } from "../services/rates";
+import { transactionRates } from "@/server/db/transactionRate";
 
 const statsRouter = new Hono<AuthVariables>();
 
@@ -65,9 +66,10 @@ statsRouter.get(
       .select({
         category: categories.name,
         currency: wallets.currency,
-        totalSpent: sql<number>`sum(${savedAmount(mainCurrency)})`.as("totalSpent"),
+        totalSpent: sql<number>`sum(${savedAmount})`.as("totalSpent"),
       })
       .from(transactions)
+      .leftJoin(transactionRates, rateInto(mainCurrency))
       .leftJoin(categories, eq(transactions.categoryId, categories.id))
       .leftJoin(wallets, eq(transactions.walletId, wallets.id))
       .where(
@@ -134,11 +136,11 @@ statsRouter.get(
   ),
   async (c) => {
     const { user } = await getUserData(c);
-    const { from, to } = c.req.valid("query");
+    const { from, to, walletId } = c.req.valid("query");
     const currency = user.currency ?? "USD";
     const f = from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const t = to ?? new Date();
-    const data = await Analytics.getGlobalSnapshot(user.id, currency, f, t);
+    const data = await Analytics.getGlobalSnapshot(user.id, currency, f, t, walletId);
     return c.json(data);
   },
 );

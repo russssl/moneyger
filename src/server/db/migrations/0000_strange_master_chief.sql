@@ -165,4 +165,12 @@ ALTER TABLE "category" ADD CONSTRAINT "category_created_by_user_id_fk" FOREIGN K
 ALTER TABLE "wallet_digest" ADD CONSTRAINT "wallet_digest_wallet_id_wallet_id_fk" FOREIGN KEY ("wallet_id") REFERENCES "public"."wallet"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "wallet_digest" ADD CONSTRAINT "wallet_digest_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "transaction_rate" ADD CONSTRAINT "transaction_rate_transaction_id_transaction_id_fk" FOREIGN KEY ("transaction_id") REFERENCES "public"."transaction"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
+CREATE INDEX "wallet_user_idx" ON "wallet" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "transaction_user_date_idx" ON "transaction" USING btree ("user_id","transaction_date");--> statement-breakpoint
+CREATE INDEX "transaction_wallet_idx" ON "transaction" USING btree ("wallet_id");--> statement-breakpoint
+CREATE INDEX "transaction_category_idx" ON "transaction" USING btree ("category_id");--> statement-breakpoint
+CREATE INDEX "transfer_user_idx" ON "transfer" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "transfer_transaction_idx" ON "transfer" USING btree ("transaction_id");--> statement-breakpoint
+CREATE INDEX "transfer_from_wallet_idx" ON "transfer" USING btree ("from_wallet_id");--> statement-breakpoint
+CREATE INDEX "transfer_to_wallet_idx" ON "transfer" USING btree ("to_wallet_id");--> statement-breakpoint
 CREATE INDEX "wallet_digest_user_day_idx" ON "wallet_digest" USING btree ("user_id","day");

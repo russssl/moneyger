@@ -57,10 +57,10 @@ const literal = (currency: string) => {
   return sql.raw(`'${currency}'`);
 };
 
-/** SQL: a transaction's amount in `to`, at its saved rate. */
-export const savedAmount = (to: string) =>
-  sql<string>`round(${transactions.amount} * (select tr.rate from transaction_rate tr
-    where tr.transaction_id = ${transactions}.id and tr."to" = ${literal(to)}), 10)`;
+export const rateInto = (to: string) =>
+  sql`${transactionRates.transactionId} = ${transactions}.id and ${transactionRates.to} = ${literal(to)}`;
+
+export const savedAmount = sql<string>`round(${transactions.amount} * ${transactionRates.rate}, 10)`;
 
 /** amount × rate in exact decimal arithmetic, rounded to cents. */
 export async function convertExact(tx: Tx, amount: string, rate: string): Promise<string> {

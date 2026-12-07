@@ -1,3 +1,4 @@
+import { calendarDate } from "@/client/lib/utils"
 /* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any */
 import { createFileRoute, Navigate } from "@tanstack/react-router"
 import { useAuth } from "@/client/hooks/use-auth"
@@ -27,7 +28,7 @@ import SpendingCategoryChart from "@/client/components/stats/spending-category-c
 import CashflowChart from "@/client/components/stats/cashflow-chart"
 import type { Wallet } from "@/server/db/wallet"
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis, Line, LineChart, Pie, PieChart, Cell, Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis
+  Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis, Line, LineChart, Pie, PieChart, Cell,
 } from "recharts"
 
 
@@ -267,7 +268,7 @@ function OverviewTab({ period, walletId, fromDate, toDate, wallets: _wallets }: 
   const qFrom = fromDate?.toISOString() ?? "all"
   const qTo = toDate?.toISOString() ?? "all"
   const qWallet = walletId ?? "all"
-  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString() } })
+  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
   const cur = snapshot?.currency ?? "USD"
   const fmt = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(n)
 
@@ -330,7 +331,7 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
   const qFrom = fromDate?.toISOString() ?? "all"
   const qTo = toDate?.toISOString() ?? "all"
   const qWallet = walletId ?? "all"
-  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString() } })
+  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
   const { data: timeOverview } = useFetch<any>("/api/stats/time", { queryKey: ["stats", "time", period, qFrom, qTo, qWallet], query })
   const { data: cashflow } = useFetch<any>("/api/stats/analytics/cashflow", { queryKey: ["analytics", "cashflow", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
   const cur = snapshot?.currency ?? "USD"
@@ -346,7 +347,7 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
   const savingsRateSeries = useMemo(() => {
     const rawSeries = displaySummaries.map((p: any, idx: number) => {
       const label = (() => {
-        try { const d = new Date(p.periodStart); return period === "day" ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : period === "week" ? `W${DateTime.fromJSDate(d).weekNumber}` : d.toLocaleString(undefined, { month: "short" }) } catch { return `P${idx + 1}` }
+        try { const d = calendarDate(p.periodStart); return period === "day" ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : period === "week" ? `W${DateTime.fromJSDate(d).weekNumber}` : d.toLocaleString(undefined, { month: "short" }) } catch { return `P${idx + 1}` }
       })()
       const inc = Number(p.income ?? 0)
       const net = Number(p.net ?? 0)
@@ -372,7 +373,7 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
 
   const netFlowSeries = useMemo(() => {
     return displaySummaries.map((p: any) => {
-      const d = new Date(p.periodStart)
+      const d = calendarDate(p.periodStart)
       const label = period === "day" ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : period === "week" ? `W${DateTime.fromJSDate(d).weekNumber}` : d.toLocaleString(undefined, { month: "short" })
       return { label, net: Number(p.net ?? 0), income: Number(p.income ?? 0), expense: Number(p.expense ?? 0) }
     })
@@ -380,7 +381,7 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
 
   const countSeries = useMemo(() => {
     return displaySummaries.map((p: any) => {
-      const d = new Date(p.periodStart)
+      const d = calendarDate(p.periodStart)
       const label = period === "day" ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : period === "week" ? `W${DateTime.fromJSDate(d).weekNumber}` : d.toLocaleString(undefined, { month: "short" })
       return { label, count: Number(p.count ?? 0) }
     })
@@ -392,7 +393,7 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
         <Card className="hover:shadow-md transition-shadow">
           <CardContent className="p-4">
             <p className="text-xs text-muted-foreground uppercase tracking-wide flex items-center gap-1.5"><TrendingUp className="h-3 w-3" /> {t("stats.trends.mom_change")}</p>
-            <p className={`text-2xl font-semibold mt-1 ${timeOverview?.mom >= 0 ? "text-emerald-600" : "text-red-500"}`}>{timeOverview ? `${timeOverview.mom > 0 ? "+" : ""}${timeOverview.mom}%` : "—"}</p>
+            <p className={`text-2xl font-semibold mt-1 ${timeOverview?.mom >= 0 ? "text-emerald-600" : "text-red-500"}`}>{timeOverview?.mom != null ? `${timeOverview.mom > 0 ? "+" : ""}${timeOverview.mom}%` : t("stats.trends.not_enough_data")}</p>
             <p className="text-xs text-muted-foreground mt-1 truncate">{timeOverview ? `${fmt(timeOverview.previousNet)} → ${fmt(timeOverview.currentNet)}` : t("stats.trends.mom_desc")}</p>
             <Progress value={timeOverview ? Math.min(100, Math.abs(timeOverview.mom)) : 0} className="h-1 mt-3" />
           </CardContent>
@@ -400,7 +401,7 @@ function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; wal
         <Card className="hover:shadow-md transition-shadow">
           <CardContent className="p-4">
             <p className="text-xs text-muted-foreground uppercase tracking-wide flex items-center gap-1.5"><CalendarDays className="h-3 w-3" /> {t("stats.trends.yoy_change")}</p>
-            <p className={`text-2xl font-semibold mt-1 ${timeOverview?.yoy >= 0 ? "text-emerald-600" : "text-red-500"}`}>{timeOverview ? `${timeOverview.yoy > 0 ? "+" : ""}${timeOverview.yoy}%` : "—"}</p>
+            <p className={`text-2xl font-semibold mt-1 ${timeOverview?.yoy >= 0 ? "text-emerald-600" : "text-red-500"}`}>{timeOverview?.yoy != null ? `${timeOverview.yoy > 0 ? "+" : ""}${timeOverview.yoy}%` : t("stats.trends.not_enough_data")}</p>
             <p className="text-xs text-muted-foreground mt-1 truncate">{timeOverview ? `${fmt(timeOverview.yoyNet)} → ${fmt(timeOverview.currentNet)}` : t("stats.trends.yoy_desc")}</p>
             <Progress value={timeOverview ? Math.min(100, Math.abs(timeOverview.yoy)) : 0} className="h-1 mt-3" />
           </CardContent>
@@ -544,7 +545,7 @@ function SpendingTab({ period: _period, walletId, fromDate, toDate }: { period: 
   const { data: spending } = useFetch<any>("/api/stats/analytics/spending", { queryKey: ["analytics", "spending", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
   const cur = "USD"
   // try to get real currency from snapshot fallback
-  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString() } })
+  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
   const currency = snapshot?.currency ?? cur
   const fmt = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 0 }).format(n)
   const fmt2 = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency }).format(n)
@@ -685,7 +686,7 @@ function IncomeFlowTab({ period, walletId, fromDate, toDate }: { period: string;
   const qWallet = walletId ?? "all"
   const { data: income } = useFetch<any>("/api/stats/analytics/income", { queryKey: ["analytics", "income", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
   const { data: cashflow } = useFetch<any>("/api/stats/analytics/cashflow", { queryKey: ["analytics", "cashflow", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString() } })
+  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
   const cur = snapshot?.currency ?? "USD"
   const fmt = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(n)
   const fmt2 = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(n)
@@ -752,7 +753,7 @@ function IncomeFlowTab({ period, walletId, fromDate, toDate }: { period: string;
                   <div className="border rounded-md p-2"><p className="text-muted-foreground">{t("stats.income_flow.current_net_worth")}</p><p className="font-mono font-semibold">{fmt(cashflow.currentNetWorth)}</p></div>
                 </div>
                 <ChartContainer config={{ net: { label: "Net", color: "hsl(var(--chart-1))" } }} className="h-32 w-full">
-                  <BarChart data={(cashflow.netFlow ?? []).slice(-8).map((p: any) => ({ name: new Date(p.periodStart).toLocaleString(undefined, { month: "short" }), net: Number(p.net) }))}>
+                  <BarChart data={(cashflow.netFlow ?? []).slice(-8).map((p: any) => ({ name: calendarDate(p.periodStart).toLocaleString(undefined, { month: "short" }), net: Number(p.net) }))}>
                     <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={10} />
                     <YAxis hide />
                     <ChartTooltip content={<ChartTooltipContent />} />
@@ -776,7 +777,7 @@ function IncomeFlowTab({ period, walletId, fromDate, toDate }: { period: string;
           <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><ArrowLeftRight className="h-4 w-4" /> {t("stats.income_flow.cumulative_trajectory")} <CardHelp text={t("stats.help.cumulative")} /></CardTitle><CardDescription>{t("stats.income_flow.running_sum")}</CardDescription></CardHeader>
           <CardContent>
             <ChartContainer config={{ cum: { label: "Cumulative", color: "hsl(var(--chart-1))" } }} className="h-56 w-full">
-              <AreaChart data={(() => { let acc = 0; return (cashflow.netFlow ?? []).map((p: any) => { acc += Number(p.net); const d = new Date(p.periodStart); return { label: d.toLocaleString(undefined, { month: "short" }), cum: Number(acc.toFixed(2)) } }) })()} margin={{ left: 12, right: 12 }}>
+              <AreaChart data={(() => { let acc = 0; return (cashflow.netFlow ?? []).map((p: any) => { acc += Number(p.net); const d = calendarDate(p.periodStart); return { label: d.toLocaleString(undefined, { month: "short" }), cum: Number(acc.toFixed(2)) } }) })()} margin={{ left: 12, right: 12 }}>
                 <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} />
                 <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => new Intl.NumberFormat(undefined, { notation: "compact" }).format(v as number)} />
@@ -914,15 +915,16 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
   const qWallet = walletId ?? "all"
   const { data: behavioral } = useFetch<any>("/api/stats/analytics/behavioral", { queryKey: ["analytics", "behavioral", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
   const { data: health } = useFetch<any>("/api/stats/analytics/health", { queryKey: ["analytics", "health", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const cur = health?.details?.global?.currency ?? "USD"
+  const cur = health?.currency ?? "USD"
   const fmt = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(n)
 
-  const healthRadarData = useMemo(() => health ? [
-    { subject: "Stability", A: health.financialStabilityScore, fullMark: 100 },
-    { subject: "Savings", A: health.savingsConsistencyScore, fullMark: 100 },
-    { subject: "Volatility", A: health.expenseVolatilityScore, fullMark: 100 },
-    { subject: "Discipline", A: health.budgetDisciplineScore, fullMark: 100 },
-  ] : [], [health])
+  const measures = health?.measures
+  const healthCards = measures ? [
+    { key: "savings_rate", points: health.scores.savingsRate, icon: PiggyBank, value: measures.savingsRate != null ? `${measures.savingsRate}%` : "—" },
+    { key: "cushion", points: health.scores.cushionMonths, icon: Shield, value: measures.cushionMonths != null ? t("stats.insights.months_value", { value: measures.cushionMonths }) : "—" },
+    { key: "in_black", points: health.scores.monthsInBlack, icon: Target, value: `${measures.monthsInBlack}/${health.months}` },
+    { key: "variation", points: health.scores.spendingVariation, icon: Activity, value: measures.spendingVariation != null ? `±${measures.spendingVariation}%` : "—" },
+  ] : []
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -941,7 +943,7 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
                 </BarChart>
               </ChartContainer>
             )}
-            {behavioral && <p className="text-xs text-muted-foreground mt-2">{t("stats.insights.peak_hour", { hour: behavioral.byHour.reduce((max: any, cur: any) => cur.total > max.total ? cur : max, { hour: 0, total: 0 }).hour })} • {t("stats.insights.emotional_spikes", { count: behavioral.emotionalSpending.length })}</p>}
+            {behavioral && <p className="text-xs text-muted-foreground mt-2">{t("stats.insights.peak_hour", { hour: behavioral.byHour.reduce((max: any, cur: any) => cur.total > max.total ? cur : max, { hour: 0, total: 0 }).hour })}</p>}
           </CardContent>
         </Card>
         <Card>
@@ -962,7 +964,7 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
           <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Scale className="h-4 w-4" /> {t("stats.insights.weekday_vs_weekend")} <CardHelp text={t("stats.help.weekday_vs_weekend")} /></CardTitle></CardHeader>
           <CardContent>
@@ -1013,77 +1015,34 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
             )}
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Zap className="h-4 w-4" /> {t("stats.insights.emotional_spending")} <CardHelp text={t("stats.help.emotional")} /></CardTitle><CardDescription>{t("stats.insights.emotional_desc")}</CardDescription></CardHeader>
-          <CardContent>
-            {!behavioral ? <Skeleton className="h-64 w-full" /> : behavioral.emotionalSpending.length === 0 ? <p className="text-xs text-muted-foreground py-10 text-center">{t("stats.insights.no_emotional")}</p> : (
-              <div className="space-y-2">
-                <ChartContainer config={{ amount: { label: "Amount", color: "hsl(var(--chart-5))" } }} className="h-32 w-full">
-                  <BarChart data={behavioral.emotionalSpending.slice(0, 5).map((e: any, i: number) => ({ name: `#${i + 1}`, amount: Number(e.amount) }))}>
-                    <XAxis dataKey="name" tickLine={false} axisLine={false} />
-                    <YAxis hide />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <Bar dataKey="amount" fill="var(--color-amount)" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ChartContainer>
-                <div className="space-y-1 max-h-[140px] overflow-auto pr-1">
-                  {behavioral.emotionalSpending.slice(0, 6).map((e: any, idx: number) => (
-                    <div key={idx} className="flex justify-between text-xs border rounded px-2 py-1.5"><span>{e.date ? new Date(e.date).toLocaleString() : `#${idx + 1}`}</span><span className="font-mono">{fmt(Number(e.amount))}</span></div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
       </div>
 
       <Card className="border-primary/20 bg-primary/[0.02]">
         <CardHeader>
-          <CardTitle className="text-sm flex items-center gap-2"><HeartPulse className="h-4 w-4" /> {health ? t("stats.insights.financial_health", { score: health.overall }) : t("stats.insights.financial_health", { score: "—" })} <CardHelp text={t("stats.help.health")} /></CardTitle>
-          <CardDescription>{t("stats.insights.health_desc")}</CardDescription>
+          <CardTitle className="text-sm flex items-center gap-2"><HeartPulse className="h-4 w-4" /> {t("stats.insights.financial_health")} <CardHelp text={t("stats.help.health")} /></CardTitle>
+          <CardDescription>{health?.measures ? t("stats.insights.health_desc", { count: health.months }) : null}</CardDescription>
+          {health?.score != null && (
+            <div className="flex items-center gap-3 pt-2">
+              <span className="text-3xl font-semibold">{health.score}<span className="text-sm font-normal text-muted-foreground">/100</span></span>
+              <Progress value={health.score} className="h-2 flex-1" />
+              <span className="text-sm text-muted-foreground">{t(health.score >= 75 ? "stats.insights.score_good" : health.score >= 50 ? "stats.insights.score_fair" : "stats.insights.score_low")}</span>
+            </div>
+          )}
         </CardHeader>
-        <CardContent className="space-y-4">
-          {!health ? <Skeleton className="h-64 w-full" /> : (
-            <>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <ChartContainer config={{ A: { label: "Score", color: "hsl(var(--chart-1))" } }} className="h-64 w-full">
-                  <RadarChart data={healthRadarData}>
-                    <PolarGrid />
-                    <PolarAngleAxis dataKey="subject" fontSize={12} />
-                    <PolarRadiusAxis angle={30} domain={[0, 100]} fontSize={10} />
-                    <Radar name="Score" dataKey="A" stroke="var(--color-A)" fill="var(--color-A)" fillOpacity={0.25} />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                  </RadarChart>
-                </ChartContainer>
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
-                    {[
-                      { label: t("stats.insights.stability"), value: health.financialStabilityScore, icon: Shield },
-                      { label: t("stats.insights.savings_consistency"), value: health.savingsConsistencyScore, icon: PiggyBank },
-                      { label: t("stats.insights.expense_volatility"), value: health.expenseVolatilityScore, icon: Activity },
-                      { label: t("stats.insights.budget_discipline"), value: health.budgetDisciplineScore, icon: Target },
-                    ].map((s) => (
-                      <div key={s.label} className="border rounded-lg p-3 bg-background">
-                        <div className="flex items-center justify-between mb-1"><p className="text-xs text-muted-foreground leading-none">{s.label}</p><s.icon className="h-3.5 w-3.5 text-muted-foreground" /></div>
-                        <p className="text-lg font-semibold">{s.value}/100</p>
-                        <Progress value={s.value} className="h-1.5 mt-2" />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-3 border rounded-lg p-3 bg-background">
-                    <div className="flex-1">
-                      <p className="text-xs text-muted-foreground">{t("stats.insights.overall")}</p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <Progress value={health.overall} className="h-2 flex-1" />
-                        <span className="font-mono font-semibold text-sm">{health.overall}/100</span>
-                      </div>
-                    </div>
-                    {health.overall >= 75 ? <Badge className="bg-emerald-600">{t("stats.insights.healthy")}</Badge> : health.overall >= 50 ? <Badge variant="secondary">{t("stats.insights.stable")}</Badge> : <Badge variant="destructive">{t("stats.insights.at_risk")}</Badge>}
-                  </div>
-                  <p className="text-xs text-muted-foreground">{t("stats.insights.health_tip")}</p>
+        <CardContent>
+          {!health ? <Skeleton className="h-28 w-full" /> : !measures ? (
+            <p className="text-sm text-muted-foreground py-6 text-center">{t("stats.insights.health_not_enough", { required: health.requiredMonths, count: health.months })}</p>
+          ) : (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {healthCards.map((card) => (
+                <div key={card.key} className="border rounded-lg p-3 bg-background">
+                  <div className="flex items-center justify-between mb-1"><p className="text-xs text-muted-foreground">{t(`stats.insights.${card.key}`)}</p><card.icon className="h-3.5 w-3.5 text-muted-foreground" /></div>
+                  <p className="text-lg font-semibold">{card.value}</p>
+                  {card.points != null && <Progress value={card.points} className="h-1.5 mt-2" />}
+                  <p className="text-xs text-muted-foreground mt-1">{t(`stats.insights.${card.key}_hint`, { amount: fmt(measures.typicalMonthlySpending) })}</p>
                 </div>
-              </div>
-            </>
+              ))}
+            </div>
           )}
         </CardContent>
       </Card>

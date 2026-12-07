@@ -4,6 +4,7 @@ import {
   varchar,
   numeric,
   boolean,
+  index,
 } from "drizzle-orm/pg-core";
 import { user } from "./user";
 import { relations } from "drizzle-orm";
@@ -27,7 +28,7 @@ export const wallets = pgTable("wallet", {
   currency: varchar("currency", { length: 255 }).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (t) => [index("wallet_user_idx").on(t.userId)]);
 
 export const walletsRelations = relations(wallets, ({ one, many }) => ({
   user: one(user, { fields: [wallets.userId], references: [user.id] }),

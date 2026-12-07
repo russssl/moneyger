@@ -3,6 +3,7 @@ import {
   timestamp,
   varchar,
   numeric,
+  index,
 } from "drizzle-orm/pg-core";
 import { user } from "./user";
 import { wallets } from "./wallet";
@@ -29,7 +30,11 @@ export const transactions = pgTable("transaction", {
   type: varchar("type", { length: 255 }), // should be one of the following: "income", "expense", "transfer", "adjustment"
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (t) => [
+  index("transaction_user_date_idx").on(t.userId, t.transaction_date),
+  index("transaction_wallet_idx").on(t.walletId),
+  index("transaction_category_idx").on(t.categoryId),
+]);
 
 export const transactionsRelations = relations(transactions, ({ one, many }) => ({
   user: one(user, { fields: [transactions.userId], references: [user.id] }),

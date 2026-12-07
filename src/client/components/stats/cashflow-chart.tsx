@@ -1,3 +1,4 @@
+import { calendarDate } from "@/client/lib/utils"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/client/components/ui/card"
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/client/components/ui/chart"
@@ -105,7 +106,7 @@ export default function CashflowChart({
 
   const chartData =
     data?.map((p) => {
-      const d = new Date(p.periodStart)
+      const d = calendarDate(p.periodStart)
       const label = period === "day" ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : period === "week" ? `W${DateTime.fromJSDate(d).weekNumber}` : d.toLocaleString(undefined, { month: "short" })
       return {
         label,

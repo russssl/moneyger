@@ -18,7 +18,7 @@ import { ErrorAlert } from "@/client/components/common/error-alert";
 import { useFetch } from "@/client/hooks/use-api";
 import { useTranslation } from "react-i18next";
 import { DateTime } from "luxon";
-import { cn } from "@/client/lib/utils";
+import { cn, calendarDate } from "@/client/lib/utils"
 import {
   Tooltip,
   TooltipContent,
@@ -117,7 +117,7 @@ export default function IncomeExpenseChart({
   const byPeriod = useMemo(() => {
     const map = new Map<string, PeriodSeriesPoint>();
     data?.forEach((p) => {
-      const dt = DateTime.fromJSDate(new Date(p.periodStart));
+      const dt = DateTime.fromJSDate(calendarDate(p.periodStart));
       const key =
         period === "day"
           ? dt.toFormat("yyyy-MM-dd")

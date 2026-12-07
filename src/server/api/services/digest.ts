@@ -4,7 +4,7 @@ import { wallets } from "@/server/db/wallet";
 import { user } from "@/server/db/user";
 import { and, eq, gte, lt, lte, sql, type SQL } from "drizzle-orm";
 import { DateTime } from "luxon";
-import { getConverter, savedAmount } from "./rates";
+import { getConverter, rateInto, savedAmount } from "./rates";
 import { localTime, wallClock } from "./timezone";
 
 export type Period = "day" | "week" | "month";
@@ -98,7 +98,7 @@ export async function rebuildDigests(tx: Tx, userId: string): Promise<number> {
   await lockLedger(tx, userId);
   const [owner] = await tx.select({ currency: user.currency, timezone: user.timezone }).from(user).where(eq(user.id, userId));
   const zone = owner?.timezone ?? "UTC";
-  const main = savedAmount(owner?.currency ?? "USD");
+  const currency = owner?.currency ?? "USD";
   const columns = sql.raw("wallet_id, user_id, day, income, expense, adjustment, transfer_in, transfer_out, income_main, expense_main, adjustment_main, count");
   await tx.execute(sql`create temp table expected_digest on commit drop as
     with entries as (
@@ -107,11 +107,11 @@ export async function rebuildDigests(tx: Tx, userId: string): Promise<number> {
         case when type = 'expense' then amount else 0 end as expense,
         case when type = 'adjustment' then amount else 0 end as adjustment,
         0 as transfer_in, 0 as transfer_out,
-        case when type = 'income' then ${main} else 0 end as income_main,
-        case when type = 'expense' then ${main} else 0 end as expense_main,
-        case when type = 'adjustment' then ${main} else 0 end as adjustment_main,
+        case when type = 'income' then ${savedAmount} else 0 end as income_main,
+        case when type = 'expense' then ${savedAmount} else 0 end as expense_main,
+        case when type = 'adjustment' then ${savedAmount} else 0 end as adjustment_main,
         1 as count
-      from "transaction"
+      from "transaction" left join transaction_rate on ${rateInto(currency)}
       where "transaction".user_id = ${userId}
       union all
       select side.wallet_id, f.user_id, date_trunc('day', ${localTime(sql.raw("coalesce(t.transaction_date, t.created_at)"), zone)}),
@@ -161,7 +161,7 @@ export async function getWalletBalances(userId: string, before?: Date): Promise<
   return new Map(rows.map((r) => [r.walletId, r.net]));
 }
 
-async function getNetBefore(userId: string, before: Date, mainCurrency: string, isSavingAccount?: boolean) {
+async function getNetBefore(userId: string, before: Date, mainCurrency: string, isSavingAccount?: boolean, walletId?: string) {
   const grouped = await db
     .select({ currency: wallets.currency, net: netSum })
     .from(walletDigest)
@@ -170,6 +170,7 @@ async function getNetBefore(userId: string, before: Date, mainCurrency: string, 
       and(
         eq(walletDigest.userId, userId),
         lt(walletDigest.day, before),
+        walletId ? eq(walletDigest.walletId, walletId) : undefined,
         isSavingAccount === undefined ? undefined : eq(wallets.isSavingAccount, isSavingAccount),
       ),
     )
@@ -189,9 +190,10 @@ export async function getBalanceAtDateFromDigest(
   cutoff: Date,
   mainCurrency: string,
   isSavingAccount?: boolean,
+  walletId?: string,
 ): Promise<number> {
   const endOfDay = getPeriodBounds(dayOf(cutoff, await getTimeZone(userId)), "day").end;
-  return getNetBefore(userId, new Date(endOfDay.getTime() + 1), mainCurrency, isSavingAccount);
+  return getNetBefore(userId, new Date(endOfDay.getTime() + 1), mainCurrency, isSavingAccount, walletId);
 }
 
 export type PeriodSeriesPoint = {
@@ -260,12 +262,13 @@ export async function getIncomeExpenseSeriesFromDigest(
     point.income += income;
     point.expense += expense;
     point.adjustment += adjustment;
-    point.net += income + adjustment - expense;
+    // Adjustments (opening and closing balances) move the balance but are not cash flow
+    point.net += income - expense;
     point.count += r.count;
     if (convert) {
       point.incomeConverted! += Number(r.incomeMain);
       point.expenseConverted! += Number(r.expenseMain);
-      point.netConverted! += Number(r.incomeMain) + Number(r.adjustmentMain) - Number(r.expenseMain);
+      point.netConverted! += Number(r.incomeMain) - Number(r.expenseMain);
     }
   }
 
