@@ -47,32 +47,6 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
-    ports:
-      - "${APP_PORT:-4000}:${PORT:-4000}"
-
-  adminer:
-    image: adminer:latest
-    labels:
-      - "traefik.enable=true"
-      - "traefik.docker.network=traefik"
-      - "traefik.http.routers.adminer.rule=Host(`db.moneyger.dev`)"
-      - "traefik.http.routers.adminer.entrypoints=web,websecure"
-      - "traefik.http.routers.adminer.tls=true"
-      - "traefik.http.routers.adminer.tls.certresolver=myresolver"
-      - "traefik.http.services.adminer.loadbalancer.server.scheme=http"
-      - "traefik.http.services.adminer.loadbalancer.server.port=8080"
-    networks:
-      - traefik
-      - moneyger
-    restart: unless-stopped
-    environment:
-      ADMINER_DEFAULT_SERVER: postgres
-      ADMINER_DEFAULT_DRIVER: pgsql
-      ADMINER_DEFAULT_USERNAME: ${POSTGRES_USER}
-      ADMINER_DEFAULT_PASSWORD: ${POSTGRES_PASSWORD}
-      ADMINER_DEFAULT_DB: ${POSTGRES_DB}
-      ADMINER_LOGIN: ${ADMINER_USER}
-      ADMINER_PASSWORD: ${ADMINER_PASSWORD}
 
   redis:
     image: redis:7-alpine
