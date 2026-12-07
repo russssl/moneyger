@@ -6,6 +6,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { categories } from "@/server/db/category";
 import { transactions } from "@/server/db/transaction";
+import { recurring } from "@/server/db/recurring";
 import db from "@/server/db";
 import { DEFAULT_CATEGORIES } from "@/server/defaultCategories";
 
@@ -107,7 +108,14 @@ categoriesRouter.delete("/:id", authenticated, async (c) => {
   });
 
   if (categoryInUse) {
-    return c.json({ error: "Cannot delete category that is in use" }, 400);
+    return c.json({ message: "This category has transactions, so it can't be deleted." }, 400);
+  }
+
+  const repeating = await db.query.recurring.findFirst({
+    where: and(eq(recurring.categoryId, id), eq(recurring.userId, user.id)),
+  });
+  if (repeating) {
+    return c.json({ message: "A recurring item uses this category. Remove it first." }, 400);
   }
 
   const [deletedCategory] = await db.delete(categories)

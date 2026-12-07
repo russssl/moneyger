@@ -90,7 +90,9 @@ export default function EditTransactionModal({
   });
   
   const sameWallet = selectedFirstWallet && selectedSecondWallet && selectedFirstWallet === selectedSecondWallet;
-  const canSave = selectedFirstWallet && date && amount !== 0 && !sameWallet && selectedCategory;
+  // A transfer needs a destination; income and expenses need a category
+  const canSave = selectedFirstWallet && date && amount > 0 && !sameWallet &&
+    (transactionType === "transfer" ? selectedSecondWallet : selectedCategory);
 
   const wallets = walletsData ?? [];
   const firstWallet = wallets.find((w) => w.id === selectedFirstWallet);

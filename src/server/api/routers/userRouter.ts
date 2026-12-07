@@ -11,7 +11,8 @@ import { addRatesFor } from "../services/rates";
 import { env } from "@/env";
 import { isTimeZone } from "../services/timezone";
 import { createRateLimiter } from "../middleware/rateLimit";
-import bcrypt from "bcryptjs";
+// The same hashing better-auth verifies at sign-in
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 
 const userRouter = new Hono<AuthVariables>();
 
@@ -48,7 +49,7 @@ userRouter.post("/setPassword", authenticated, createRateLimiter("sensitive"), z
     return c.json({ error: "Password is already set" }, 400);
   }
 
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await hashPassword(password);
   await db.insert(account).values({
     id: crypto.randomUUID(),
     accountId: user.id,
@@ -121,13 +122,13 @@ userRouter.post("/updatePassword", authenticated, createRateLimiter("sensitive")
     return c.json({ error: "Credentials provider not found" }, 400);
   }
 
-  const isValid = credentialsProvider.password ? await bcrypt.compare(oldPassword, credentialsProvider.password) : false;
+  const isValid = credentialsProvider.password ? await verifyPassword({ hash: credentialsProvider.password, password: oldPassword }) : false;
 
   if (!isValid) {
     return c.json({ error: "Old password is incorrect" }, 400);
   }
 
-  const passwordHash = await bcrypt.hash(newPassword, 10);
+  const passwordHash = await hashPassword(newPassword);
   await db.update(account).set({ password: passwordHash }).where(and(eq(account.userId, user.id), eq(account.providerId, "credential"))).execute();
 
   return c.json({ message: "Password updated successfully" });
@@ -139,7 +140,9 @@ userRouter.get("/accounts", authenticated, zValidator("query", z.object({
   const { user } = await getUserData(c);
   const { providerId } = c.req.valid("query");
 
+  // Never the password hash or provider tokens
   const accounts = await db.query.account.findMany({
+    columns: { id: true, providerId: true, accountId: true, createdAt: true },
     where: and(
       eq(account.userId, user.id),
       ne(account.providerId, providerId),

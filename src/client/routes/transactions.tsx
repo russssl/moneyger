@@ -69,8 +69,9 @@ function TransactionsPage() {
         if (v === undefined || v === "") next.delete(k)
         else next.set(k, v)
       })
-      const qs = next.toString()
-      void navigate({ to: location.pathname, search: qs || undefined, replace: true, resetScroll: false })
+      // The router takes an object; a query string would be encoded as one garbled value
+      const search = Object.fromEntries([...next].map(([k, v]) => [k, k === "page" || k === "pageSize" ? Number(v) : v]))
+      void navigate({ to: location.pathname, search, replace: true, resetScroll: false })
     },
     [location.pathname, navigate, searchParams]
   )
@@ -104,71 +105,71 @@ function TransactionsPage() {
         <PageContainer>
           <PageHeading title={t("transactions_title")} />
 
-          {isLoading ? (
-            <div className="space-y-3">{[...Array(8)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
-          ) : error ? (
-            <ErrorAlert error={error instanceof Error ? error : (error ? tGeneral("something_went_wrong") : null)} />
-          ) : (
-            <>
-              <div>
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  <div className="min-w-0">
-                    <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("wallet")}</label>
-                    <Select value={walletId || "all"} onValueChange={(v) => updateParams({ walletId: v === "all" ? undefined : v })}>
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder={tGeneral("all_wallets")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">{tGeneral("all_wallets")}</SelectItem>
-                        {walletOptions.map((wallet) => (
-                          <SelectItem key={wallet.id} value={wallet.id}>{wallet.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="min-w-0">
-                    <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("date")}</label>
-                    <div className="flex gap-1.5 items-center">
-                      <div className="min-w-0 flex-1">
-                        <DatePicker
-                          value={selectedDate}
-                          onChange={(d) => updateParams({ date: d ? DateTime.fromJSDate(d).toFormat("yyyy-MM-dd") : undefined })}
-                          placeholder={tGeneral("select_date")}
-                        />
-                      </div>
-                      {dateStr && (
-                        <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={() => updateParams({ date: undefined })} title="Clear date" aria-label="Clear date">
-                          <X className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="min-w-0">
-                    <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("type")}</label>
-                    <Select value={type || "all"} onValueChange={(v) => updateParams({ type: v === "all" ? undefined : v })}>
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder={tGeneral("type")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All</SelectItem>
-                        <SelectItem value="income">{tGeneral("income")}</SelectItem>
-                        <SelectItem value="expense">{tGeneral("expense")}</SelectItem>
-                        <SelectItem value="transfer">{tGeneral("transfer")}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="min-w-0">
-                    <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("description")}</label>
-                    <Input
-                      placeholder={tGeneral("enter_description")}
-                      value={description}
-                      onChange={(e) => updateParams({ description: e.target.value || undefined })}
-                      className="w-full"
+          <div>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="min-w-0">
+                <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("wallet")}</label>
+                <Select value={walletId || "all"} onValueChange={(v) => updateParams({ walletId: v === "all" ? undefined : v })}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={tGeneral("all_wallets")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{tGeneral("all_wallets")}</SelectItem>
+                    {walletOptions.map((wallet) => (
+                      <SelectItem key={wallet.id} value={wallet.id}>{wallet.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="min-w-0">
+                <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("date")}</label>
+                <div className="flex gap-1.5 items-center">
+                  <div className="min-w-0 flex-1">
+                    <DatePicker
+                      value={selectedDate}
+                      onChange={(d) => updateParams({ date: d ? DateTime.fromJSDate(d).toFormat("yyyy-MM-dd") : undefined })}
+                      placeholder={tGeneral("select_date")}
                     />
                   </div>
+                  {dateStr && (
+                    <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={() => updateParams({ date: undefined })} title="Clear date" aria-label="Clear date">
+                      <X className="h-4 w-4" />
+                    </Button>
+                  )}
                 </div>
               </div>
+              <div className="min-w-0">
+                <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("type")}</label>
+                <Select value={type || "all"} onValueChange={(v) => updateParams({ type: v === "all" ? undefined : v })}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={tGeneral("type")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All</SelectItem>
+                    <SelectItem value="income">{tGeneral("income")}</SelectItem>
+                    <SelectItem value="expense">{tGeneral("expense")}</SelectItem>
+                    <SelectItem value="transfer">{tGeneral("transfer")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="min-w-0">
+                <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("description")}</label>
+                <Input
+                  placeholder={tGeneral("enter_description")}
+                  value={description}
+                  onChange={(e) => updateParams({ description: e.target.value || undefined })}
+                  className="w-full"
+                />
+              </div>
+            </div>
+          </div>
 
+          {error ? (
+            <ErrorAlert error={error instanceof Error ? error : tGeneral("something_went_wrong")} />
+          ) : isLoading ? (
+            <div className="space-y-3">{[...Array(8)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : (
+            <>
               {transactions?.items.length
                 ? <Card><CardContent className="pt-4"><TransactionRows transactions={transactions.items} groupByDay /></CardContent></Card>
                 : <p className="py-12 text-center text-sm text-muted-foreground">{tGeneral("no_results")}</p>}

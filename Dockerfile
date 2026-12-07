@@ -21,6 +21,9 @@ WORKDIR /app
 
 COPY --from=builder /app ./
 
+# The start command uses pnpm; fetch it now rather than on every start
+RUN corepack enable && corepack install
+
 EXPOSE 3000
 
 CMD sh -c 'pnpm run db:migrate && pnpm start'

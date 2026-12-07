@@ -1,3 +1,7 @@
 node_modules
 dist
 dist-server
+# secrets are passed at run time, never baked into the image
+.env
+.env.*
+!.env.example

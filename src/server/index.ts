@@ -147,6 +147,9 @@ app.use("/api/auth/*", async (c, next) => {
   await next()
 })
 
+// Every page load reads the session, so it can't share the strict sign-in limit
+app.get("/api/auth/get-session", createRateLimiter("public"), (c) => auth.handler(c.req.raw))
+
 // Auth handler with rate limiting
 app.on(["GET", "POST", "PUT", "DELETE"], "/api/auth/*", rateLimit({
   ...RATE_LIMITS.auth,
