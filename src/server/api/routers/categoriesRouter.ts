@@ -1,4 +1,5 @@
 import { authenticated, getUserData } from "../authenticate";
+import { transactionSplits } from "@/server/db/transactionSplit";
 import { Hono } from "hono";
 import { type AuthVariables } from "../authenticate";
 import { zValidator } from "@hono/zod-validator";
@@ -6,6 +7,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { categories } from "@/server/db/category";
 import { transactions } from "@/server/db/transaction";
+import { recurring } from "@/server/db/recurring";
 import db from "@/server/db";
 import { DEFAULT_CATEGORIES } from "@/server/defaultCategories";
 
@@ -35,7 +37,7 @@ categoriesRouter.get("/", authenticated, zValidator("query", z.object({
 
 // Create category
 categoriesRouter.post("/", authenticated, zValidator("json", z.object({
-  name: z.string().min(1),
+  name: z.string().min(1).transform((v) => v.trim()).pipe(z.string().min(1)),
   type: z.enum(["income", "expense"]),
   iconName: z.string().optional(),
 })), async (c) => {
@@ -55,10 +57,10 @@ categoriesRouter.post("/", authenticated, zValidator("json", z.object({
 // Batch create categories
 categoriesRouter.post("/batch", authenticated, zValidator("json", z.object({
   categories: z.array(z.object({
-    name: z.string().min(1),
+    name: z.string().min(1).transform((v) => v.trim()).pipe(z.string().min(1)),
     type: z.enum(["income", "expense"]),
     iconName: z.string().optional(),
-  })),
+  })).min(1).max(50),
 })), async (c) => {
   const { user } = await getUserData(c);
   const { categories: categoriesData } = c.req.valid("json");
@@ -77,7 +79,7 @@ categoriesRouter.post("/batch", authenticated, zValidator("json", z.object({
 
 // Update category
 categoriesRouter.put("/:id", authenticated, zValidator("json", z.object({
-  name: z.string().min(1),
+  name: z.string().min(1).transform((v) => v.trim()).pipe(z.string().min(1)),
   iconName: z.string().optional(),
 })), async (c) => {
   const { user } = await getUserData(c);
@@ -103,11 +105,20 @@ categoriesRouter.delete("/:id", authenticated, async (c) => {
 
   // Check if category is used in transactions
   const categoryInUse = await db.query.transactions.findFirst({
-    where: eq(transactions.categoryId, id),
+    where: and(eq(transactions.categoryId, id), eq(transactions.userId, user.id)),
   });
 
-  if (categoryInUse) {
-    return c.json({ error: "Cannot delete category that is in use" }, 400);
+  const inSplit = await db.query.transactionSplits.findFirst({ where: eq(transactionSplits.categoryId, id) });
+
+  if (categoryInUse || inSplit) {
+    return c.json({ message: "This category has transactions, so it can't be deleted." }, 400);
+  }
+
+  const repeating = await db.query.recurring.findFirst({
+    where: and(eq(recurring.categoryId, id), eq(recurring.userId, user.id)),
+  });
+  if (repeating) {
+    return c.json({ message: "A recurring item uses this category. Remove it first." }, 400);
   }
 
   const [deletedCategory] = await db.delete(categories)

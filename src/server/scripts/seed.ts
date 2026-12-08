@@ -1,251 +1,327 @@
-import { user, wallets, transactions, transfers, categories } from "../db/schema";
-import db from "../db";
-import { and, eq } from "drizzle-orm";
-import { auth } from "@/lib/auth";
+// Fills the demo account with sample data. Run `pnpm db:migrate` first on a new database.
+// Running it again replaces the demo user's wallets and categories.
+// `--demo` creates one believable personal account; without it, bulk random data for load testing.
 import crypto from "crypto";
-import { execSync } from "child_process";
+import { eq, sql } from "drizzle-orm";
+import { DateTime } from "luxon";
+import { auth } from "@/server/lib/auth";
+import { rebuildDigests } from "../api/services/digest";
+import db from "../db";
+import { categories, recurring, transactions, transfers, user, wallets } from "../db/schema";
 
-// Helper for running shell commands
-const runCommand = (command: string) => {
-  try {
-    // stdio: 'inherit' prints the command output to your console in real-time
-    execSync(command, { stdio: "inherit", cwd: process.cwd() });
-  } catch (error) {
-    console.error(`❌ Command failed: ${command}`);
-    throw error;
-  }
+const EMAIL = "demo@demo.com";
+const PASSWORD = "Tr0ub4dor&3-Correct-Horse-Battery-Staple";
+const DEMO = process.argv.includes("--demo");
+const DEMO_MONTHS = 24;
+const PAYDAY = 1;
+
+const WALLET_COUNT = Number(process.env.SEED_WALLETS ?? 250);
+const TRANSACTION_COUNT = Number(process.env.SEED_TRANSACTIONS ?? 1_000_000);
+const TRANSFER_COUNT = Number(process.env.SEED_TRANSFERS ?? 25_000);
+const DAYS = Number(process.env.SEED_DAYS_SPREAD ?? 365 * 3);
+const BATCH_SIZE = Number(process.env.SEED_BATCH_SIZE ?? 5_000);
+
+// Units of each currency per USD
+const PER_USD: Record<string, number> = { USD: 1, EUR: 0.92, GBP: 0.79, PLN: 4, JPY: 150 };
+// Share of wallets in each currency
+const CURRENCY_WEIGHTS: [string, number][] = [["USD", 0.4], ["EUR", 0.25], ["GBP", 0.12], ["PLN", 0.13], ["JPY", 0.1]];
+
+type Category = {
+  name: string;
+  type: "income" | "expense";
+  icon: string;
+  min: number;
+  max: number;
+  /** How often it is picked, relative to the others */
+  weight: number;
+  descriptions: string[];
 };
 
-async function seedDemoUser() {
-  console.log("🚀 Starting seeding process...");
+const CATEGORIES: Category[] = [
+  { name: "Salary", type: "income", icon: "banknote", min: 2800, max: 6200, weight: 4, descriptions: ["Salary", "Payroll"] },
+  { name: "Investment", type: "income", icon: "trending-up", min: 80, max: 900, weight: 2, descriptions: ["Dividends", "Interest"] },
+  { name: "Gifts", type: "income", icon: "gift", min: 20, max: 300, weight: 2, descriptions: ["Gift", "Cashback"] },
+  { name: "Bonus", type: "income", icon: "sparkles", min: 400, max: 3500, weight: 1, descriptions: ["Quarterly bonus", "Performance bonus"] },
+  { name: "Side Hustle", type: "income", icon: "briefcase", min: 60, max: 800, weight: 2, descriptions: ["Freelance", "Consulting"] },
+  { name: "Groceries", type: "expense", icon: "shopping-cart", min: 18, max: 140, weight: 30, descriptions: ["Lidl", "Carrefour", "Biedronka", "Aldi"] },
+  { name: "Housing", type: "expense", icon: "home", min: 850, max: 2400, weight: 2, descriptions: ["Rent", "Mortgage", "Utilities"] },
+  { name: "Transport", type: "expense", icon: "car", min: 12, max: 180, weight: 15, descriptions: ["Uber", "Fuel", "Metro pass", "Train"] },
+  { name: "Entertainment", type: "expense", icon: "gamepad-2", min: 10, max: 120, weight: 9, descriptions: ["Cinema", "Concert", "Games"] },
+  { name: "Health", type: "expense", icon: "heart-pulse", min: 15, max: 400, weight: 3, descriptions: ["Pharmacy", "Doctor", "Gym"] },
+  { name: "Shopping", type: "expense", icon: "shopping-bag", min: 20, max: 350, weight: 7, descriptions: ["Zara", "Amazon", "Allegro"] },
+  { name: "Dining", type: "expense", icon: "utensils", min: 14, max: 75, weight: 14, descriptions: ["Restaurant", "Cafe", "Delivery"] },
+  { name: "Subscriptions", type: "expense", icon: "receipt", min: 6, max: 45, weight: 5, descriptions: ["Spotify", "Netflix", "iCloud"] },
+  { name: "Travel", type: "expense", icon: "plane", min: 120, max: 1800, weight: 2, descriptions: ["Booking.com", "Airbnb", "Ryanair"] },
+  { name: "Education", type: "expense", icon: "graduation-cap", min: 30, max: 600, weight: 1, descriptions: ["Course", "Books"] },
+];
 
-  // 1. Reset Docker
-  console.log("♻️  Resetting Docker...");
-  runCommand("docker compose down -v");
-  runCommand("docker compose -f docker-compose.dev.yml up -d");
+const random = (min: number, max: number) => min + Math.random() * (max - min);
+const randomInt = (min: number, max: number) => Math.floor(random(min, max + 1));
+const pick = <T,>(items: T[]) => items[randomInt(0, items.length - 1)]!;
+const money = (value: number) => value.toFixed(2);
 
-  // 2. Wait for Postgres to initialize
-  console.log("⏳ Waiting 5 seconds for Postgres to initialize...");
-  await new Promise((resolve) => setTimeout(resolve, 5000));
-
-  // 3. Migrate database
-  console.log("🛠  Migrating database...");
-  runCommand("bun run db:migrate");
-  console.log("✅ Database migrated.");
-
-  let demoUser = await db
-    .select()
-    .from(user)
-    .where(eq(user.email, "demo@demo.com"))
-    .then((res) => res[0]);
-
-  if (!demoUser) {
-    console.log("👤 Creating 'demo@demo.com'...");
-    const authResponse = await auth.api.signUpEmail({
-      body: {
-        email: "demo@demo.com",
-        password: "Tr0ub4dor&3-Correct-Horse-Battery-Staple",
-        name: "Demo User",
-      },
-    });
-
-    if (!authResponse) {
-      console.error("❌ Failed to create user via Better Auth");
-      return;
-    }
-
-    // Re-fetch to ensure we have the DB record
-    demoUser = await db
-      .select()
-      .from(user)
-      .where(eq(user.email, "demo@demo.com"))
-      .then((res) => res[0]);
-  }
-
-  if (!demoUser) {
-    console.error("❌ Error: Demo user could not be found or created.");
-    return;
-  }
-
-  // Ensure currency is USD
-  console.log("💲 Setting currency to USD...");
-  await db
-    .update(user)
-    .set({ currency: "USD" })
-    .where(eq(user.email, "demo@demo.com"));
-
-  // --- 5. Prepare Data Arrays ---
-  const availableCurrencies = ["USD", "EUR", "GBP", "JPY", "PLN"] as const;
-  const walletNamesByType: Record<string, string[]> = {
-    USD: ["Main Checking", "Savings - Emergency", "Cash USD", "Brokerage"],
-    EUR: ["Euro Travel", "Revolut EUR", "Savings - House"],
-    GBP: ["UK Account", "Pocket Money"],
-    JPY: ["Japan Trip"],
-    PLN: ["Polish Zloty", "Family PLN"],
-  };
-  const walletsToInsert: typeof wallets.$inferInsert[] = [];
-  const transactionsToInsert: typeof transactions.$inferInsert[] = [];
-
-  console.log("🧠 Generating data in memory...");
-
-  const categoriesData: typeof categories.$inferInsert[] = [
-    { name: "Salary", type: "income", iconName: "banknote", createdBy: demoUser.id },
-    { name: "Investment", type: "income", iconName: "trending-up", createdBy: demoUser.id },
-    { name: "Gifts", type: "income", iconName: "gift", createdBy: demoUser.id },
-    { name: "Groceries", type: "expense", iconName: "shopping-cart", createdBy: demoUser.id },
-    { name: "Housing", type: "expense", iconName: "home", createdBy: demoUser.id },
-    { name: "Transport", type: "expense", iconName: "car", createdBy: demoUser.id },
-    { name: "Entertainment", type: "expense", iconName: "gamepad-2", createdBy: demoUser.id },
-    { name: "Health", type: "expense", iconName: "heart-pulse", createdBy: demoUser.id },
-    { name: "Shopping", type: "expense", iconName: "shopping-bag", createdBy: demoUser.id },
-    { name: "Dining", type: "expense", iconName: "utensils", createdBy: demoUser.id },
-  ];
-  console.log("💾 Inserting categories...");
-  const insertedCategories = await db.insert(categories).values(categoriesData).returning();
-  const incomeCategories = insertedCategories.filter(c => c.type === "income");
-  const expenseCategories = insertedCategories.filter(c => c.type === "expense");
-
-  let walletIndex = 0;
-  for (const currency of availableCurrencies) {
-    const names = walletNamesByType[currency] ?? [`Wallet ${currency}`];
-    for (let n = 0; n < names.length; n++) {
-      const walletId = crypto.randomUUID();
-      const name = names[n];
-      const isSavingAccount = (name?.toLowerCase().includes("savings")) || (currency === "EUR" && n === 2);
-      const baseBalance = isSavingAccount ? Math.floor(Math.random() * 15000) + 5000 : Math.floor(Math.random() * 8000) + 500;
-      const walletBalance = walletIndex === 0 ? baseBalance + 10000 : baseBalance;
-      const savingAccountGoal = isSavingAccount ? walletBalance + Math.floor(Math.random() * 5000) + 2000 : 0;
-      walletsToInsert.push({
-        id: walletId,
-        userId: demoUser.id,
-        name: name ?? `Wallet ${walletIndex + 1}`,
-        balance: walletBalance,
-        isSavingAccount: !!isSavingAccount,
-        savingAccountGoal,
-        description: `${currency} account for debugging`,
-        currency,
-      });
-
-      const txCount = walletIndex === 0 ? 35 : walletIndex === 1 ? 5 : 12 + Math.floor(Math.random() * 15);
-      const daysSpread = 120;
-      for (let j = 0; j < txCount; j++) {
-        const isExpense = Math.random() > 0.45;
-        const type = isExpense ? "expense" : "income";
-        const list = type === "income" ? incomeCategories : expenseCategories;
-        const randomCategory = list[Math.floor(Math.random() * list.length)]!;
-        const amount = isExpense
-          ? (Math.random() < 0.2 ? Math.floor(Math.random() * 20) + 1 : Math.floor(Math.random() * 800) + 10)
-          : (Math.random() < 0.15 ? Math.floor(Math.random() * 5000) + 1000 : Math.floor(Math.random() * 1500) + 200);
-        const date = new Date();
-        date.setDate(date.getDate() - Math.floor(Math.random() * daysSpread));
-        date.setHours(0, 0, 0, 0);
-        transactionsToInsert.push({
-          userId: demoUser.id,
-          walletId,
-          amount,
-          type,
-          categoryId: randomCategory.id,
-          transaction_date: date,
-        });
-      }
-      walletIndex++;
-    }
-  }
-  // Add recent transactions (today / yesterday) on first wallet for date-filter debugging
-  const firstWallet = walletsToInsert[0];
-  if (firstWallet && expenseCategories[0]) {
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1);
-    const recentCats = [incomeCategories[0], expenseCategories[0], expenseCategories[1]].filter(Boolean);
-    const fallbackCatId = expenseCategories[0].id;
-    for (const d of [today, yesterday]) {
-      const cat = recentCats[Math.floor(Math.random() * recentCats.length)];
-      const categoryId: string = cat?.id ?? fallbackCatId;
-      transactionsToInsert.push({
-        userId: demoUser.id,
-        walletId: firstWallet.id!,
-        amount: Math.floor(Math.random() * 80) + 10,
-        type: "expense",
-        categoryId,
-        transaction_date: d,
-      });
-    }
-  }
-
-  // --- 6. Execute Inserts with GUARDS ---
-  
-  // A. Wallets
-  if (walletsToInsert.length > 0) {
-    console.log(`💾 Inserting ${walletsToInsert.length} wallets...`);
-    await db.insert(wallets).values(walletsToInsert);
-  } else {
-    console.log("⚠️ No wallets to insert.");
-  }
-
-  // B. Transactions
-  if (transactionsToInsert.length > 0) {
-    console.log(`💾 Inserting ${transactionsToInsert.length} transactions...`);
-    await db.insert(transactions).values(transactionsToInsert);
-  } else {
-    console.log("⚠️ No transactions to insert.");
-  }
-
-  // Generate transfers: varied count, dates, and same- vs cross-currency
-  let transfersCreated = 0;
-  const maxTransferAttempts = 40;
-  for (let i = 0; i < maxTransferAttempts && transfersCreated < 25; i++) {
-    const fromWalletId = walletsToInsert[Math.floor(Math.random() * walletsToInsert.length)]?.id;
-    const toWalletId = walletsToInsert[Math.floor(Math.random() * walletsToInsert.length)]?.id;
-    if (!fromWalletId || !toWalletId || fromWalletId === toWalletId) continue;
-
-    const amount = Math.random() < 0.3 ? Math.floor(Math.random() * 200) + 20 : Math.floor(Math.random() * 1200) + 100;
-    const date = new Date();
-    date.setDate(date.getDate() - Math.floor(Math.random() * 90));
-    date.setHours(0, 0, 0, 0);
-    const sameCurrency = Math.random() > 0.4;
-    const exchangeRate = sameCurrency ? 1 : 0.8 + Math.random() * 0.4;
-    const amountReceived = amount * exchangeRate;
-
-    const [fromWallet, toWallet] = await Promise.all([
-      db.query.wallets.findFirst({ where: eq(wallets.id, fromWalletId), columns: { balance: true } }),
-      db.query.wallets.findFirst({ where: eq(wallets.id, toWalletId), columns: { balance: true } }),
-    ]);
-    if (!fromWallet || !toWallet || fromWallet.balance < amount) continue;
-
-    const [transaction] = await db.insert(transactions).values({
-      userId: demoUser.id,
-      walletId: fromWalletId,
-      amount,
-      type: "transfer",
-      transaction_date: date,
-    }).returning({ id: transactions.id });
-    if (!transaction) continue;
-
-    await db.insert(transfers).values({
-      userId: demoUser.id,
-      transactionId: transaction.id,
-      fromWalletId,
-      toWalletId,
-      amountSent: amount,
-      amountReceived,
-      exchangeRate,
-      createdAt: date,
-      updatedAt: date,
-    });
-    await Promise.all([
-      db.update(wallets).set({ balance: fromWallet.balance - amount }).where(and(eq(wallets.id, fromWalletId), eq(wallets.userId, demoUser.id))),
-      db.update(wallets).set({ balance: toWallet.balance + amountReceived }).where(and(eq(wallets.id, toWalletId), eq(wallets.userId, demoUser.id))),
-    ]);
-    transfersCreated++;
-  }
-  console.log(`💾 Transfers created: ${transfersCreated}.`);
-
-  console.log("✨ Seeding complete, email: demo@demo.com, password: Tr0ub4dor&3-Correct-Horse-Battery-Staple");
+function pickWeighted<T>(items: T[], weight: (item: T) => number): T {
+  let remaining = Math.random() * items.reduce((sum, item) => sum + weight(item), 0);
+  return items.find((item) => (remaining -= weight(item)) <= 0) ?? items[items.length - 1]!;
 }
 
-// Run and log specific errors
-seedDemoUser().catch((err) => {
-  console.error("❌ Seeding failed fatally:");
-  console.error(err);
+/** A moment during waking hours, `daysAgo` days before today. */
+const timeOn = (daysAgo: number) =>
+  DateTime.now().minus({ days: daysAgo }).set({ hour: randomInt(7, 22), minute: randomInt(0, 59) }).toJSDate();
+
+async function insertInBatches<T>(rows: T[], insert: (batch: T[]) => Promise<unknown>) {
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) await insert(rows.slice(i, i + BATCH_SIZE));
+}
+
+async function getDemoUser() {
+  const find = () => db.select().from(user).where(eq(user.email, EMAIL)).then((rows) => rows[0]);
+  if (!(await find())) {
+    await auth.api.signUpEmail({ body: { email: EMAIL, password: PASSWORD, name: "Demo User" } });
+  }
+  await db.update(user).set({ emailVerified: true, currency: "USD" }).where(eq(user.email, EMAIL));
+  const demo = await find();
+  if (!demo) throw new Error("Could not create the demo user");
+  return demo;
+}
+
+async function createWallets(userId: string) {
+  const rows = Array.from({ length: WALLET_COUNT }, (_, i) => {
+    const isSavingAccount = Math.random() < 0.18;
+    const [currency] = pickWeighted(CURRENCY_WEIGHTS, ([, weight]) => weight);
+    const opening = isSavingAccount ? randomInt(3000, 45000) : randomInt(400, 8000);
+    return {
+      id: crypto.randomUUID(),
+      userId,
+      name: `${isSavingAccount ? "Savings" : pick(["Daily", "Cash", "Travel", "Home"])} ${currency} ${i + 1}`,
+      currency,
+      isSavingAccount,
+      savingAccountGoal: String(isSavingAccount ? opening + randomInt(2000, 25000) : 0),
+      opening: opening * (currency === "JPY" ? PER_USD.JPY! : 1),
+    };
+  });
+  await db.insert(wallets).values(rows.map(({ opening: _, ...wallet }) => wallet));
+
+  await insertInBatches(rows, (batch) => db.insert(transactions).values(batch.map((wallet) => ({
+    userId,
+    walletId: wallet.id,
+    amount: money(wallet.opening),
+    type: "adjustment",
+    transaction_date: timeOn(DAYS),
+    description: "Initial balance",
+  }))));
+
+  return rows;
+}
+
+type SeedWallet = Awaited<ReturnType<typeof createWallets>>[number];
+
+async function createCategories(userId: string) {
+  const inserted = await db.insert(categories)
+    .values(CATEGORIES.map(({ name, type, icon }) => ({ name, type, iconName: icon, createdBy: userId })))
+    .returning();
+  return new Map(inserted.map((category) => [category.name, category.id]));
+}
+
+async function createTransactions(userId: string, seedWallets: SeedWallet[]) {
+  const categoryIds = await createCategories(userId);
+
+  for (let done = 0; done < TRANSACTION_COUNT; done += BATCH_SIZE) {
+    const batch = Array.from({ length: Math.min(BATCH_SIZE, TRANSACTION_COUNT - done) }, () => {
+      const wallet = pick(seedWallets);
+      const category = pickWeighted(CATEGORIES, (c) => c.weight);
+      const scale = wallet.currency === "JPY" ? PER_USD.JPY! : 1;
+      return {
+        userId,
+        walletId: wallet.id,
+        categoryId: categoryIds.get(category.name),
+        type: category.type,
+        amount: money(random(category.min, category.max) * scale),
+        transaction_date: timeOn(randomInt(0, DAYS)),
+        description: pick(category.descriptions),
+      };
+    });
+    await db.insert(transactions).values(batch);
+    if ((done + batch.length) % 100_000 === 0) console.log(`  ${(done + batch.length).toLocaleString()} transactions`);
+  }
+}
+
+async function createTransfers(userId: string, seedWallets: SeedWallet[]) {
+  if (seedWallets.length < 2) return;
+  const rows = Array.from({ length: TRANSFER_COUNT }, () => {
+    const from = pick(seedWallets);
+    const to = pick(seedWallets.filter((wallet) => wallet.id !== from.id));
+    const rate = from.currency === to.currency
+      ? 1
+      : (PER_USD[to.currency]! / PER_USD[from.currency]!) * random(0.97, 1.03);
+    const sent = randomInt(30, 1500) * (from.currency === "JPY" ? PER_USD.JPY! : 1);
+    return { id: crypto.randomUUID(), from, to, rate, sent, date: timeOn(randomInt(0, DAYS)) };
+  });
+
+  await insertInBatches(rows, async (batch) => {
+    await db.insert(transactions).values(batch.map((row) => ({
+      id: row.id,
+      userId,
+      walletId: row.from.id,
+      amount: money(row.sent),
+      type: "transfer",
+      transaction_date: row.date,
+      description: row.to.isSavingAccount ? "Savings" : "Transfer",
+    })));
+    await db.insert(transfers).values(batch.map((row) => ({
+      userId,
+      transactionId: row.id,
+      fromWalletId: row.from.id,
+      toWalletId: row.to.id,
+      amountSent: money(row.sent),
+      amountReceived: money(row.sent * row.rate),
+      exchangeRate: String(row.rate),
+    })));
+  });
+}
+
+/** Salary and rent on fixed days, everyday spending around them, summer and December trips, monthly savings. */
+async function createDemoAccount(userId: string) {
+  const [checking, savings, travel, cash] = [
+    { name: "Everyday", currency: "USD", opening: 900, goal: 0 },
+    { name: "Savings", currency: "USD", opening: 1500, goal: 15000 },
+    { name: "Travel", currency: "EUR", opening: 600, goal: 0 },
+    { name: "Cash", currency: "PLN", opening: 800, goal: 0 },
+  ].map((wallet) => ({ ...wallet, id: crypto.randomUUID() }));
+
+  await db.insert(wallets).values([checking!, savings!, travel!, cash!].map(({ id, name, currency, goal }) => ({
+    id, userId, name, currency, isSavingAccount: goal > 0, savingAccountGoal: String(goal),
+  })));
+  const categoryIds = await createCategories(userId);
+
+  const now = DateTime.now();
+  const firstMonth = now.startOf("month").minus({ months: DEMO_MONTHS });
+  const rows: (typeof transactions.$inferInsert)[] = [];
+  const moves: (typeof transfers.$inferInsert)[] = [];
+
+  const at = (month: DateTime, day: number, hour = randomInt(9, 20)) =>
+    month.set({ day: Math.min(day, month.daysInMonth!), hour, minute: randomInt(0, 59) });
+  const record = (wallet: { id: string }, category: string, date: DateTime, amount: number, description?: string) => {
+    if (date > now) return;
+    const { type, descriptions } = CATEGORIES.find((c) => c.name === category)!;
+    rows.push({
+      userId, walletId: wallet.id, categoryId: categoryIds.get(category), type,
+      amount: money(amount), transaction_date: date.toJSDate(), description: description ?? pick(descriptions),
+    });
+  };
+  const move = (from: typeof checking, to: typeof checking, date: DateTime, sent: number, description: string) => {
+    if (date > now) return;
+    const id = crypto.randomUUID();
+    const rate = PER_USD[to!.currency]! / PER_USD[from!.currency]!;
+    rows.push({ id, userId, walletId: from!.id, type: "transfer", amount: money(sent), transaction_date: date.toJSDate(), description });
+    moves.push({
+      userId, transactionId: id, fromWalletId: from!.id, toWalletId: to!.id,
+      amountSent: money(sent), amountReceived: money(sent * rate), exchangeRate: String(rate),
+    });
+  };
+  /** `times` purchases on random days of the month */
+  const often = (month: DateTime, times: number, wallet: { id: string }, category: string, min: number, max: number, hours: [number, number] = [9, 20]) => {
+    for (let i = 0; i < times; i++) record(wallet, category, at(month, randomInt(1, 28), randomInt(...hours)), random(min, max));
+  };
+
+  for (const wallet of [checking!, savings!, travel!, cash!]) {
+    rows.push({
+      userId, walletId: wallet.id, type: "adjustment", amount: money(wallet.opening),
+      transaction_date: firstMonth.toJSDate(), description: "Initial balance",
+    });
+  }
+
+  for (let i = 0; i <= DEMO_MONTHS; i++) {
+    const month = firstMonth.plus({ months: i });
+    // A raise after the first year
+    record(checking!, "Salary", at(month, PAYDAY, 9), i < 12 ? 3100 : 3300, "Salary");
+    record(checking!, "Housing", at(month, 3, 10), 1350, "Rent");
+    record(checking!, "Housing", at(month, 10), random(90, 160), "Utilities");
+    record(checking!, "Subscriptions", at(month, 5), 11.99, "Spotify");
+    record(checking!, "Subscriptions", at(month, 12), 15.49, "Netflix");
+    // A treat on payday
+    record(checking!, "Dining", at(month, PAYDAY, 20), random(40, 90));
+    often(month, randomInt(7, 9), checking!, "Groceries", 40, 95);
+    often(month, randomInt(5, 8), checking!, "Dining", 18, 55, [12, 22]);
+    often(month, randomInt(6, 10), checking!, "Transport", 8, 32, [7, 19]);
+    often(month, randomInt(2, 4), checking!, "Entertainment", 15, 60, [17, 23]);
+    often(month, randomInt(1, 3), checking!, "Shopping", 35, 160);
+    often(month, randomInt(0, 1), checking!, "Health", 25, 90);
+    often(month, randomInt(3, 5), cash!, "Groceries", 20, 70);
+    if (month.month % 3 === 0) record(checking!, "Side Hustle", at(month, 20), random(250, 600));
+
+    move(checking, savings, at(month, 2, 11), 250, "Savings");
+    if (i % 2 === 0) move(checking, cash, at(month, 4, 12), 110, "Cash");
+
+    // Trips: July and December
+    if (month.month === 6 || month.month === 11) move(checking, travel, at(month, 15, 12), 500, "Trip fund");
+    if (month.month === 7 || month.month === 12) {
+      record(travel!, "Travel", at(month, 8), random(250, 400), "Flights");
+      often(month, 3, travel!, "Dining", 25, 60, [18, 22]);
+      often(month, 1, checking!, "Shopping", 150, 350);
+    }
+  }
+
+  await db.insert(transactions).values(rows);
+  await db.insert(transfers).values(moves);
+  await db.update(user).set({ payday: PAYDAY }).where(eq(user.id, userId));
+
+  // What repeats from here on, so the timeline has something to look forward to
+  const nextOn = (day: number) => {
+    const thisMonth = now.set({ day });
+    return (thisMonth > now ? thisMonth : thisMonth.plus({ months: 1 })).toISODate();
+  };
+  const rule = (type: "income" | "expense" | "transfer", description: string, amount: number, day: number, category?: string, toWalletId?: string) => ({
+    userId, walletId: checking!.id, type, description, amount: money(amount), frequency: "monthly" as const,
+    startDate: nextOn(day), nextDate: nextOn(day), autoPost: false, toWalletId,
+    categoryId: category ? categoryIds.get(category) : undefined,
+  });
+  await db.insert(recurring).values([
+    rule("income", "Salary", 3300, PAYDAY, "Salary"),
+    rule("expense", "Rent", 1350, 3, "Housing"),
+    rule("expense", "Spotify", 11.99, 5, "Subscriptions"),
+    rule("expense", "Netflix", 15.49, 12, "Subscriptions"),
+    rule("transfer", "Savings", 250, 2, undefined, savings!.id),
+  ]);
+  console.log(`Created ${rows.length} transactions over ${DEMO_MONTHS} months`);
+}
+
+/** Transfers keep their own pair; everything else gets wallet currency to USD, the demo main currency. */
+async function createRates(userId: string) {
+  await db.execute(sql`
+    with per_usd(code, value) as (select key, value::numeric from json_each_text(${JSON.stringify(PER_USD)}::json))
+    insert into transaction_rate (transaction_id, "from", "to", rate)
+    select t.id, w.currency, coalesce(dest.currency, 'USD'), coalesce(f.exchange_rate, 1 / p.value)
+    from "transaction" t
+    join wallet w on w.id = t.wallet_id
+    join per_usd p on p.code = w.currency
+    left join transfer f on f.transaction_id = t.id
+    left join wallet dest on dest.id = f.to_wallet_id
+    where t.user_id = ${userId}`);
+}
+
+async function seed() {
+  const demo = await getDemoUser();
+  await db.delete(wallets).where(eq(wallets.userId, demo.id));
+  await db.delete(categories).where(eq(categories.createdBy, demo.id));
+
+  if (DEMO) {
+    await createDemoAccount(demo.id);
+  } else {
+    console.log(`Creating ${WALLET_COUNT} wallets`);
+    const seedWallets = await createWallets(demo.id);
+    console.log(`Creating ${TRANSACTION_COUNT.toLocaleString()} transactions`);
+    await createTransactions(demo.id, seedWallets);
+    console.log(`Creating ${TRANSFER_COUNT.toLocaleString()} transfers`);
+    await createTransfers(demo.id, seedWallets);
+  }
+  console.log("Saving exchange rates");
+  await createRates(demo.id);
+  console.log("Building daily summaries");
+  await db.transaction((tx) => rebuildDigests(tx, demo.id));
+  console.log(`Done. Sign in as ${EMAIL} (password is in src/server/scripts/seed.ts)`);
+}
+
+seed().then(() => process.exit(0)).catch((error) => {
+  console.error("Seeding failed:", error);
   process.exit(1);
 });

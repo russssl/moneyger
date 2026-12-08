@@ -10,15 +10,25 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
 
-    - name: Setup Bun
-      uses: oven-sh/setup-bun@v1
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
       with:
-        bun-version: latest
+        node-version: 22
+        cache: 'pnpm'
 
     - name: Install dependencies
-      run: bun install
+      run: pnpm install --frozen-lockfile
+
+    # Also generates routeTree.gen.ts, which is not committed and lint needs for types
+    - name: Build client
+      env:
+        SKIP_ENV_VALIDATION: true
+      run: pnpm exec vite build --config src/client/vite.config.ts
 
     - name: Run ESLint
       env:
         SKIP_ENV_VALIDATION: true
-      run: bun run lint
+      run: pnpm run lint

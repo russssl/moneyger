@@ -1,4 +1,4 @@
-import { pgTable, timestamp, varchar, doublePrecision } from "drizzle-orm/pg-core";
+import { pgTable, timestamp, varchar, numeric, index } from "drizzle-orm/pg-core";
 import { user } from "./user";
 import { wallets } from "./wallet";
 import { relations } from "drizzle-orm";
@@ -21,12 +21,17 @@ export const transfers = pgTable("transfer", {
   toWalletId: varchar("to_wallet_id", { length: 255 })
     .notNull()
     .references(() => wallets.id, { onDelete: "cascade", onUpdate: "cascade" }),
-  amountSent: doublePrecision("amount_sent").notNull(),
-  amountReceived: doublePrecision("amount_received").notNull(), // this can be different from amountSent if the currency is different
-  exchangeRate: doublePrecision("exchange_rate").notNull(),
+  amountSent: numeric("amount_sent").notNull(),
+  amountReceived: numeric("amount_received").notNull(), // this can be different from amountSent if the currency is different
+  exchangeRate: numeric("exchange_rate").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (t) => [
+  index("transfer_user_idx").on(t.userId),
+  index("transfer_transaction_idx").on(t.transactionId),
+  index("transfer_from_wallet_idx").on(t.fromWalletId),
+  index("transfer_to_wallet_idx").on(t.toWalletId),
+]);
 
 export const transfersRelations = relations(transfers, ({ one }) => ({
   user: one(user, { fields: [transfers.userId], references: [user.id] }),

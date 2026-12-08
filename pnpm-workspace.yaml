@@ -1,0 +1,6 @@
+minimumReleaseAgeExclude:
+  - lucide-react@1.37.0
+# Which dependencies may run install scripts
+allowBuilds:
+  esbuild: true
+  core-js: false
