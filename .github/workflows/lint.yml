@@ -11,9 +11,7 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Setup pnpm
-      uses: pnpm/action-setup@v4
-      with:
-        version: latest
+      uses: pnpm/action-setup@v6
 
     - name: Setup Node.js
       uses: actions/setup-node@v4
@@ -23,6 +21,12 @@ jobs:
 
     - name: Install dependencies
       run: pnpm install --frozen-lockfile
+
+    # Also generates routeTree.gen.ts, which is not committed and lint needs for types
+    - name: Build client
+      env:
+        SKIP_ENV_VALIDATION: true
+      run: pnpm exec vite build --config src/client/vite.config.ts
 
     - name: Run ESLint
       env:

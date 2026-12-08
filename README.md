@@ -95,7 +95,7 @@ pnpm dev
 
 ## Optional settings
 
-- **Exchange rates:** set `EXCHANGE_RATE_API_KEY` ([fxratesapi.com](https://fxratesapi.com)). You need it to use more than one currency. `SUPPORTED_CURRENCIES` limits which ones are offered and fetched.
+- **Exchange rates:** set `EXCHANGE_RATE_API_KEY` ([fxratesapi.com](https://fxratesapi.com)). You need it to use more than one currency. `SUPPORTED_CURRENCIES` limits which ones are offered and fetched. The free plan is enough, no subscription needed: all rates come in one request, cached for a day, and historical data is never fetched.
 - **Sign-in:** email and password, passkeys and two-factor are built in. GitHub and Google need their client ID and secret. Any OpenID Connect provider works with `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`.
 - **Email:** the `SMTP_*` variables, for verification and account emails.
 
