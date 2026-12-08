@@ -18,12 +18,15 @@ interface CategorySelectProps {
   transactionType: TransactionType;
   selectedCategory?: string;
   onCategoryChange: (categoryId: string) => void;
+  /** Only the dropdown, for rows of a split */
+  compact?: boolean;
 }
 
 export default function CategorySelect({
   transactionType,
   selectedCategory,
   onCategoryChange,
+  compact,
 }: CategorySelectProps) {
   const { t } = useTranslation("finances");
   const { t: tGeneral } = useTranslation("general");
@@ -83,6 +86,28 @@ export default function CategorySelect({
     }
   };
   
+  const dropdown = (
+    <Select value={selectedCategory ?? ""} onValueChange={onCategoryChange}>
+      <SelectTrigger className="w-full" aria-label={tGeneral("category")}>
+        <SelectValue placeholder={tGeneral("select_category")} />
+      </SelectTrigger>
+      <SelectContent>
+        {filteredCategories.map((category) => (
+          <SelectItem key={category.id} value={category.id}>
+            <div className="flex items-center gap-2">
+              {category.iconName && (
+                <Icon name={category.iconName} className="w-4 h-4" />
+              )}
+              <span>{category.name}</span>
+            </div>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
+  if (compact) return dropdown;
+
   return (
     <div className="min-w-0 space-y-2">
       <div className="flex items-center justify-between">
@@ -184,25 +209,7 @@ export default function CategorySelect({
             </div>
           </div>
         </div>
-      ) : hasCategories ? (
-        <Select value={selectedCategory} onValueChange={onCategoryChange}>
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder={tGeneral("select_category")} />
-          </SelectTrigger>
-          <SelectContent>
-            {filteredCategories.map((category) => (
-              <SelectItem key={category.id} value={category.id}>
-                <div className="flex items-center gap-2">
-                  {category.iconName && (
-                    <Icon name={category.iconName} className="w-4 h-4" />
-                  )}
-                  <span>{category.name}</span>
-                </div>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : null}
+      ) : hasCategories ? dropdown : null}
     </div>
   );
 }

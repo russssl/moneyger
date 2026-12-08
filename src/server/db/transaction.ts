@@ -11,6 +11,7 @@ import { relations } from "drizzle-orm";
 import { categories } from "./category";
 import { transfers } from "./transfer";
 import { recurring } from "./recurring";
+import { transactionSplits } from "./transactionSplit";
 
 export const transactions = pgTable("transaction", {
   id: varchar("id", { length: 255 })
@@ -52,6 +53,7 @@ export const transactionsRelations = relations(transactions, ({ one, many }) => 
     relationName: "transactionCategory",
   }),
   transfers: many(transfers),
+  splits: many(transactionSplits),
 }));
 
 export type Transaction = typeof transactions.$inferSelect;
@@ -73,6 +75,11 @@ export type TransactionWithCategory = Transaction & {
     iconName: string | null;
     type: string;
   } | null;
+  splits?: {
+    categoryId: string;
+    amount: string;
+    category: { name: string; iconName: string | null } | null;
+  }[];
   transfers?: {
     id: string;
     fromWallet?: {

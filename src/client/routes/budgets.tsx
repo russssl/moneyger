@@ -1,3 +1,4 @@
+import { Headline } from "@/client/components/layout/headline"
 import { createFileRoute, Navigate } from "@tanstack/react-router"
 import { Plus, Target } from "lucide-react"
 import { useState } from "react"
@@ -57,10 +58,9 @@ function BudgetsContent() {
         <NoItems icon={Target} title={t("empty")} description={t("empty_description")} button={{ text: t("new"), onClick: create }} />
       ) : (
         <>
-          <div className="flex flex-wrap items-baseline gap-x-3">
-            <p className="font-mono text-4xl font-medium tracking-tight">{money(spent, data.currency)}</p>
-            <p className="text-sm text-muted-foreground">{t("summary", { limit: money(limit, data.currency), days: data.daysInMonth - data.day })}</p>
-          </div>
+          <Headline label={t("spent_this_month")} value={money(spent, data.currency)}>
+            {t("summary", { limit: money(limit, data.currency), days: data.daysInMonth - data.day })}
+          </Headline>
           <div className="border-t-2 border-foreground/80">
             <BudgetRows items={set} data={data} onEdit={(item) => { setEditing(item); setOpen(true) }} />
           </div>

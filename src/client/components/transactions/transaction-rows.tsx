@@ -1,6 +1,7 @@
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Repeat, Trash2 } from "lucide-react"
 import { DateTime } from "luxon"
 import { useState } from "react"
+import EditTransactionModal from "@/client/components/transactions/edit-transaction-modal"
 import RecurringForm, { type RecurringDraft } from "@/client/components/recurring/recurring-form"
 import { toast } from "sonner"
 import { useTranslation } from "react-i18next"
@@ -36,7 +37,8 @@ function useDeleteTransaction() {
   return { remove, isDeleting: mutation.isPending }
 }
 
-function Row({ transaction, showDate, onDelete, onRepeat, isDeleting }: {
+function Row({ transaction, showDate, onEdit, onDelete, onRepeat, isDeleting }: {
+  onEdit: (transaction: TransactionWithCategory) => void
   onRepeat: (transaction: TransactionWithCategory) => void
   transaction: TransactionWithCategory
   showDate: boolean
@@ -50,8 +52,9 @@ function Row({ transaction, showDate, onDelete, onRepeat, isDeleting }: {
   const destination = transaction.transfers?.[0]?.toWallet?.name
   const TypeIcon = type === "income" ? ArrowDownLeft : type === "transfer" ? ArrowLeftRight : ArrowUpRight
 
+  const parts = transaction.splits?.map((s) => s.category?.name).filter(Boolean).join(", ")
   const details = [
-    category?.name,
+    category?.name ?? parts,
     destination ? `${wallet.name} → ${destination}` : wallet.name,
     showDate && date ? DateTime.fromJSDate(new Date(date)).toLocaleString({ day: "numeric", month: "short" }) : null,
   ].filter(Boolean).join(" · ")
@@ -62,10 +65,10 @@ function Row({ transaction, showDate, onDelete, onRepeat, isDeleting }: {
       <span className="grid w-5 shrink-0 place-items-center text-muted-foreground">
         {category?.iconName ? <Icon name={category.iconName} className="h-4 w-4" /> : <TypeIcon className="h-4 w-4" />}
       </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{transaction.description || category?.name || (type ? t(type as "expense") : "")}</p>
+      <button type="button" className="min-w-0 flex-1 text-left" title={t("edit")} onClick={() => onEdit(transaction)}>
+        <p className="truncate text-sm font-medium">{transaction.description || category?.name || parts || (type ? t(type as "expense") : "")}</p>
         <p className="truncate text-xs text-muted-foreground">{details}</p>
-      </div>
+      </button>
       <span className={cn("whitespace-nowrap font-mono text-sm font-medium", type === "transfer" && "text-muted-foreground")}>
         {type === "income" ? "+" : type === "expense" ? "−" : ""}{money(transaction.amount, wallet.currency)}
       </span>
@@ -102,6 +105,7 @@ export function TransactionRows({ transactions, groupByDay = false }: { transact
   const { remove, isDeleting } = useDeleteTransaction()
   const [repeating, setRepeating] = useState<RecurringDraft>()
   const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<TransactionWithCategory>()
 
   const repeat = (transaction: TransactionWithCategory) => {
     // The first copy is a month after the original, so the original isn't entered twice
@@ -118,12 +122,17 @@ export function TransactionRows({ transactions, groupByDay = false }: { transact
   const rows = (items: TransactionWithCategory[]) => (
     <ul className="divide-y divide-border/60">
       {items.map((transaction) => (
-        <Row key={transaction.id} transaction={transaction} showDate={!groupByDay} onDelete={(id) => void remove(id)} onRepeat={repeat} isDeleting={isDeleting} />
+        <Row key={transaction.id} transaction={transaction} showDate={!groupByDay} onEdit={setEditing} onDelete={(id) => void remove(id)} onRepeat={repeat} isDeleting={isDeleting} />
       ))}
     </ul>
   )
 
-  const form = <RecurringForm open={formOpen} onOpenChange={setFormOpen} draft={repeating} />
+  const form = (
+    <>
+      <RecurringForm open={formOpen} onOpenChange={setFormOpen} draft={repeating} />
+      <EditTransactionModal open={!!editing} onOpenChange={(open) => !open && setEditing(undefined)} transaction={editing} />
+    </>
+  )
 
   if (!groupByDay) return <>{rows(transactions)}{form}</>
 

@@ -1,934 +1,107 @@
-import { calendarDate } from "@/client/lib/utils"
-/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any */
-import WalletSelect from "@/client/components/wallets/wallet-select"
+import { Segmented } from "@/client/components/ui/segmented"
 import { createFileRoute, Navigate } from "@tanstack/react-router"
-import { useAuth } from "@/client/hooks/use-auth"
-import { AppLayout } from "@/client/components/app-layout"
-import { PageContainer, PageHeading } from "@/client/components/layout/page-heading"
-import PagesHeader from "@/client/components/layout/pages-header"
-import { useTranslation } from "react-i18next"
-import { useFetch } from "@/client/hooks/use-api"
-import { useState, useMemo } from "react"
 import { DateTime } from "luxon"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/client/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/client/components/ui/tabs"
-import { Button } from "@/client/components/ui/button"
-import { Badge } from "@/client/components/ui/badge"
-import { Separator } from "@/client/components/ui/separator"
-import { Progress } from "@/client/components/ui/progress"
-import { Skeleton } from "@/client/components/ui/skeleton"
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/client/components/ui/chart"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/client/components/ui/tooltip"
-import { RotateCcw, TrendingUp, PiggyBank, Target, Activity, Shield, LayoutDashboard, Receipt, HandCoins, Layers, Brain, CircleHelp } from "lucide-react"
-import { DateRangePicker } from "@/client/components/ui/date-range-picker"
+import { useState } from "react"
+import { useTranslation } from "react-i18next"
+import { AppLayout } from "@/client/components/app-layout"
 import BudgetHistory from "@/client/components/budgets/budget-history"
 import BudgetsCard from "@/client/components/budgets/budgets-card"
-import RecurringCard from "@/client/components/stats/recurring-card"
+import { PageContainer, PageHeading } from "@/client/components/layout/page-heading"
+import PagesHeader from "@/client/components/layout/pages-header"
+import Categories from "@/client/components/stats/categories"
 import FlowChart from "@/client/components/stats/flow-chart"
+import Habits from "@/client/components/stats/habits"
+import HealthSection from "@/client/components/stats/health"
+import Months from "@/client/components/stats/months"
 import NetWorthChart from "@/client/components/stats/net-worth-chart"
-import IncomeExpenseChart from "@/client/components/stats/income-expense-chart"
-import SpendingCategoryChart from "@/client/components/stats/spending-category-chart"
-import CashflowChart from "@/client/components/stats/cashflow-chart"
-import type { Wallet } from "@/server/db/wallet"
-import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis, Line, LineChart, Pie, PieChart, Cell,
-} from "recharts"
-
-
-function CardHelp({ text }: { text: string }) {
-  return (
-    <TooltipProvider delayDuration={200}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label="Info"
-            className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded border bg-background text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-muted/40 dark:border-muted-foreground/20 transition-colors shrink-0"
-          >
-            <CircleHelp className="h-3 w-3" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="top" className="max-w-[300px] whitespace-normal text-xs leading-relaxed bg-popover text-popover-foreground border">
-          {text}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  )
-}
+import RecurringCard from "@/client/components/stats/recurring-card"
+import { DateRangePicker } from "@/client/components/ui/date-range-picker"
+import WalletSelect from "@/client/components/wallets/wallet-select"
+import { useAuth } from "@/client/hooks/use-auth"
+import { useFetch } from "@/client/hooks/use-api"
+import { cn } from "@/client/lib/utils"
+import { type Wallet } from "@/server/db/wallet"
 
 export const Route = createFileRoute("/stats")({
   component: StatsPage,
 })
 
-type TabValue = "overview" | "trends" | "spending" | "income" | "wallets" | "insights"
-function useTabsMeta() {
-  const { t } = useTranslation("finances")
-  return [
-    { value: "overview" as const, label: t("stats.tabs.overview"), icon: LayoutDashboard, desc: t("stats.tabs.overview_desc") },
-    { value: "trends" as const, label: t("stats.tabs.trends"), icon: TrendingUp, desc: t("stats.tabs.trends_desc") },
-    { value: "spending" as const, label: t("stats.tabs.spending"), icon: Receipt, desc: t("stats.tabs.spending_desc") },
-    { value: "income" as const, label: t("stats.tabs.income_flow"), icon: HandCoins, desc: t("stats.tabs.income_flow_desc") },
-    { value: "wallets" as const, label: t("stats.tabs.wallets"), icon: Layers, desc: t("stats.tabs.wallets_desc") },
-    { value: "insights" as const, label: t("stats.tabs.insights"), icon: Brain, desc: t("stats.tabs.insights_desc") },
-  ]
-}
+const PRESETS = [1, 3, 6, 12] as const
 
 function StatsPage() {
   const { data: session, isLoading } = useAuth()
-  const { t } = useTranslation("finances")
-  const { t: tGeneral } = useTranslation("general")
-
-  const [period, setPeriod] = useState<"day" | "week" | "month">("month")
-  const [walletId, setWalletId] = useState<string>("all")
-  const [from, setFrom] = useState<string>(() => DateTime.now().minus({ months: 6 }).toFormat("yyyy-MM-dd"))
-  const [to, setTo] = useState<string>(() => DateTime.now().toFormat("yyyy-MM-dd"))
-  const [activeTab, setActiveTab] = useState<TabValue>("overview")
-
-  const TAB_META = useTabsMeta()
-  const { data: wallets } = useFetch<Wallet[]>("/api/wallets", { queryKey: ["wallets", "list"] })
-
-  const rawFromDate = useMemo(() => (from ? DateTime.fromISO(from).toJSDate() : null), [from])
-  const rawToDate = useMemo(() => (to ? DateTime.fromISO(to).toJSDate() : null), [to])
-  const pickerValue = useMemo(() => (rawFromDate && rawToDate ? { from: rawFromDate, to: rawToDate } : undefined), [rawFromDate, rawToDate])
-
-  const fromDate = useMemo(() => {
-    if (!from) return null
-    const dt = DateTime.fromISO(from)
-    if (period === "day") return dt.startOf("day").toJSDate()
-    if (period === "week") return dt.startOf("week").toJSDate()
-    return dt.startOf("month").toJSDate()
-  }, [from, period])
-  const toDate = useMemo(() => {
-    if (!to) return null
-    const dt = DateTime.fromISO(to)
-    if (period === "day") return dt.endOf("day").toJSDate()
-    if (period === "week") return dt.endOf("week").toJSDate()
-    return dt.endOf("month").toJSDate()
-  }, [to, period])
-
   if (isLoading) return null
   if (!session) return <Navigate to="/login" />
-
-  const resetFilters = () => {
-    setPeriod("month")
-    setWalletId("all")
-    setFrom(DateTime.now().minus({ months: 6 }).toFormat("yyyy-MM-dd"))
-    setTo(DateTime.now().toFormat("yyyy-MM-dd"))
-  }
 
   return (
     <AppLayout>
       <div className="min-h-screen bg-background">
         <PagesHeader />
-        <PageContainer>
-          <PageHeading title={t("statistics")} />
-
-          <div className="space-y-2">
-            <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-              <div className="inline-flex w-fit items-center gap-0.5 rounded-lg bg-muted p-1">
-                {(["day", "week", "month"] as const).map((p) => (
-                  <button key={p} onClick={() => setPeriod(p)} aria-pressed={period === p} className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${period === p ? "bg-background text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-                    {p === "day" ? t("daily") : p === "week" ? t("weekly") : t("monthly")}
-                  </button>
-                ))}
-              </div>
-              <div className="lg:w-56">
-                <WalletSelect allLabel={tGeneral("all_wallets")} wallets={wallets ?? []} value={walletId} onSelect={setWalletId} />
-              </div>
-              <div className="lg:w-80">
-                <DateRangePicker
-                  value={pickerValue}
-                  onValueChange={(range) => {
-                    if (!range?.from && !range?.to) { setFrom(DateTime.now().minus({ months: 6 }).toFormat("yyyy-MM-dd")); setTo(DateTime.now().toFormat("yyyy-MM-dd")); return }
-                    if (range?.from) setFrom(DateTime.fromJSDate(range.from).toFormat("yyyy-MM-dd"))
-                    if (range?.to) setTo(DateTime.fromJSDate(range.to).toFormat("yyyy-MM-dd"))
-                  }}
-                />
-              </div>
-              {(walletId !== "all" || period !== "month") && (
-                <Button variant="ghost" size="sm" onClick={resetFilters} className="w-fit text-muted-foreground">
-                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" />{t("reset_filters")}
-                </Button>
-              )}
-            </div>
-            {/* Weekly and monthly views round the picked dates out to whole periods */}
-            {period !== "day" && fromDate && toDate && (
-              <p className="text-xs text-muted-foreground">{t("stats.filters.showing_range", { from: fromDate.toLocaleDateString(), to: toDate.toLocaleDateString() })}</p>
-            )}
-          </div>
-
-          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as TabValue)} className="space-y-4">
-            <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
-              <TabsList className="w-max min-w-full sm:min-w-0">
-                {TAB_META.map((tab) => (
-                  <TabsTrigger key={tab.value} value={tab.value}>
-                    <span className="hidden sm:inline">{tab.label}</span>
-                    <span className="sm:hidden">{tab.label.split(" ")[0]}</span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </div>
-
-            <TabsContent value="overview" className="space-y-4 md:space-y-6 mt-4">
-              {activeTab === "overview" && <OverviewTab period={period} walletId={walletId} fromDate={fromDate} toDate={toDate} wallets={wallets} />}
-            </TabsContent>
-
-            <TabsContent value="trends" className="space-y-4 md:space-y-6 mt-4">
-              {activeTab === "trends" && <TrendsTab period={period} walletId={walletId} fromDate={fromDate} toDate={toDate} />}
-            </TabsContent>
-
-            <TabsContent value="spending" className="space-y-4 md:space-y-6 mt-4">
-              {activeTab === "spending" && <SpendingTab period={period} walletId={walletId} fromDate={fromDate} toDate={toDate} />}
-            </TabsContent>
-
-            <TabsContent value="income" className="space-y-4 md:space-y-6 mt-4">
-              {activeTab === "income" && <IncomeFlowTab period={period} walletId={walletId} fromDate={fromDate} toDate={toDate} />}
-            </TabsContent>
-
-            <TabsContent value="wallets" className="space-y-4 md:space-y-6 mt-4">
-              {activeTab === "wallets" && <WalletsTab walletId={walletId} />}
-            </TabsContent>
-
-            <TabsContent value="insights" className="space-y-4 md:space-y-6 mt-4">
-              {activeTab === "insights" && <InsightsTab period={period} walletId={walletId} fromDate={fromDate} toDate={toDate} />}
-            </TabsContent>
-          </Tabs>
-        </PageContainer>
+        <Stats />
       </div>
     </AppLayout>
   )
 }
 
-// Overview Tab
-function OverviewTab({ period, walletId, fromDate, toDate, wallets: _wallets }: { period: string; walletId: string; fromDate: Date | null; toDate: Date | null; wallets?: Wallet[] | null }) {
+function Stats() {
   const { t } = useTranslation("finances")
-  const qFrom = fromDate?.toISOString() ?? "all"
-  const qTo = toDate?.toISOString() ?? "all"
-  const qWallet = walletId ?? "all"
-  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const cur = snapshot?.currency ?? "USD"
-  const fmt = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(n)
+  const { t: tGeneral } = useTranslation("general")
+  const [months, setMonths] = useState<(typeof PRESETS)[number] | null>(6)
+  const [custom, setCustom] = useState<{ from: Date; to: Date }>()
+  const [walletId, setWalletId] = useState("all")
+  const { data: wallets } = useFetch<Wallet[]>("/api/wallets", { queryKey: ["wallets", "list"] })
+  const { data: user } = useFetch<{ currency?: string }>("/api/user/me", { queryKey: ["user", "me"] })
+  const currency = user?.currency ?? "USD"
+
+  // Whole days, so the dates (and the queries) don't change on every render
+  const today = DateTime.now().endOf("day")
+  const from = months || !custom ? today.startOf("month").minus({ months: (months ?? 6) - 1 }) : DateTime.fromJSDate(custom.from).startOf("day")
+  const to = months || !custom ? today : DateTime.fromJSDate(custom.to).endOf("day")
+  const wallet = walletId === "all" ? undefined : walletId
+  // Within one month, anything drawn per month would be a single column
+  const oneMonth = from.hasSame(to, "month")
+  const thisMonth = oneMonth && from.hasSame(today, "month")
+  const range = { from: from.toJSDate(), to: to.toJSDate(), walletId: wallet }
+  // The same stretch just before, so a month that is half over is compared with half a month
+  const shift = months ? { months } : { days: Math.ceil(to.diff(from, "days").days) }
+  const before = { from: from.minus(shift).toJSDate(), to: to.minus(shift).toJSDate(), walletId: wallet }
 
   return (
-    <div className="space-y-4 md:space-y-6">
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y py-4 lg:grid-cols-5">
-        {[
-          { label: t("stats.overview.net_worth"), value: snapshot ? fmt(snapshot.totalNetWorth) : "—" },
-          { label: t("stats.overview.total_income"), value: snapshot ? fmt(snapshot.totalIncome) : "—" },
-          { label: t("stats.overview.total_expenses"), value: snapshot ? fmt(snapshot.totalExpense) : "—" },
-          { label: t("stats.overview.net_flow"), value: snapshot ? fmt(snapshot.netFlow) : "—" },
-          { label: t("stats.overview.savings_rate"), value: snapshot ? `${snapshot.savingsRate}%` : "—" },
-        ].map((figure) => (
-          <div key={figure.label}>
-            <dt className="text-sm text-muted-foreground">{figure.label}</dt>
-            <dd className="mt-1 font-mono text-xl font-medium">{figure.value}</dd>
+    <PageContainer>
+      <PageHeading title={t("statistics")} />
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <Segmented
+          value={months ?? "custom"}
+          onChange={(value) => setMonths(value === "custom" ? null : value)}
+          options={[
+            ...PRESETS.map((m) => ({ value: m, label: m === 1 ? t("stats.page.this_month") : t("stats.page.months", { count: m }) })),
+            { value: "custom" as const, label: t("stats.page.custom") },
+          ]}
+        />
+        {months === null && (
+          <div className="sm:w-72">
+            <DateRangePicker value={custom} onValueChange={(picked) => picked?.from && picked.to && setCustom({ from: picked.from, to: picked.to })} />
           </div>
-        ))}
-      </dl>
-
-      <FlowChart from={fromDate ?? undefined} to={toDate ?? undefined} walletId={walletId === "all" ? undefined : walletId} />
-
-      {/* Budgets cover every wallet, so they are only shown unfiltered */}
-      {walletId === "all" && <BudgetsCard />}
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6">
-        <div className="lg:col-span-6"><NetWorthChart /></div>
-        <div className="lg:col-span-6"><IncomeExpenseChart period={period as any} walletId={walletId === "all" ? undefined : walletId} from={fromDate ?? undefined} to={toDate ?? undefined} /></div>
-        <div className="lg:col-span-6"><CashflowChart period={period as any} walletId={walletId === "all" ? null : walletId} from={fromDate ?? undefined} to={toDate ?? undefined} /></div>
-        <div className="lg:col-span-6"><SpendingCategoryChart startDate={fromDate} endDate={toDate} walletId={walletId === "all" ? null : walletId} /></div>
-      </div>
-
-    </div>
-  )
-}
-
-// Trends Tab
-function TrendsTab({ period, walletId, fromDate, toDate }: { period: string; walletId: string; fromDate: Date | null; toDate: Date | null }) {
-  const { t } = useTranslation("finances")
-  const query = { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined, period }
-  const qFrom = fromDate?.toISOString() ?? "all"
-  const qTo = toDate?.toISOString() ?? "all"
-  const qWallet = walletId ?? "all"
-  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const { data: timeOverview } = useFetch<any>("/api/stats/time", { queryKey: ["stats", "time", period, qFrom, qTo, qWallet], query })
-  const { data: cashflow } = useFetch<any>("/api/stats/analytics/cashflow", { queryKey: ["analytics", "cashflow", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const cur = snapshot?.currency ?? "USD"
-  const fmt = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(n)
-  const fmt2 = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(n)
-
-  const displaySummaries = useMemo(() => {
-    const s = timeOverview?.summaries ?? []
-    if (period === "day" && s.length > 30) return s.slice(-30)
-    return s
-  }, [timeOverview, period])
-
-  const savingsRateSeries = useMemo(() => {
-    const rawSeries = displaySummaries.map((p: any, idx: number) => {
-      const label = (() => {
-        try { const d = calendarDate(p.periodStart); return period === "day" ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : period === "week" ? `W${DateTime.fromJSDate(d).weekNumber}` : d.toLocaleString(undefined, { month: "short" }) } catch { return `P${idx + 1}` }
-      })()
-      const inc = Number(p.income ?? 0)
-      const net = Number(p.net ?? 0)
-      const raw = inc > 0 ? net / inc * 100 : 0
-      return { label, inc, net, raw }
-    })
-    if (period === "day" && rawSeries.length > 7) {
-      return rawSeries.map((_: any, idx: number) => {
-        const win = rawSeries.slice(Math.max(0, idx - 6), idx + 1)
-        const sumInc = win.reduce((a: number, c: any) => a + c.inc, 0)
-        const sumNet = win.reduce((a: number, c: any) => a + c.net, 0)
-        const agg = sumInc > 0 ? (sumNet / sumInc) * 100 : 0
-        // For daily, clamp less aggressively and smooth: if still -100, it means 7d sum is still huge negative, keep but will show as -100 block – better to hide? Keep as is.
-        const rate = Math.max(-100, Math.min(300, agg))
-        return { label: rawSeries[idx]!.label, rate: Number(rate.toFixed(1)), net: rawSeries[idx]!.net, income: rawSeries[idx]!.inc }
-      })
-    }
-    return rawSeries.map((r: any) => {
-      const rate = Math.max(-100, Math.min(300, r.raw))
-      return { label: r.label, rate: Number(rate.toFixed(1)), net: r.net, income: r.inc }
-    })
-  }, [displaySummaries, period])
-
-  const netFlowSeries = useMemo(() => {
-    return displaySummaries.map((p: any) => {
-      const d = calendarDate(p.periodStart)
-      const label = period === "day" ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : period === "week" ? `W${DateTime.fromJSDate(d).weekNumber}` : d.toLocaleString(undefined, { month: "short" })
-      return { label, net: Number(p.net ?? 0), income: Number(p.income ?? 0), expense: Number(p.expense ?? 0) }
-    })
-  }, [displaySummaries, period])
-
-  const countSeries = useMemo(() => {
-    return displaySummaries.map((p: any) => {
-      const d = calendarDate(p.periodStart)
-      const label = period === "day" ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : period === "week" ? `W${DateTime.fromJSDate(d).weekNumber}` : d.toLocaleString(undefined, { month: "short" })
-      return { label, count: Number(p.count ?? 0) }
-    })
-  }, [displaySummaries, period])
-
-  return (
-    <div className="space-y-4 md:space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Card>
-          <CardContent className="pt-3">
-            <p className="text-xs text-muted-foreground flex items-center gap-1.5">{t("stats.trends.mom_change")}</p>
-            <p className={`text-2xl font-semibold mt-1 ${timeOverview?.mom >= 0 ? "text-positive" : "text-negative"}`}>{timeOverview?.mom != null ? `${timeOverview.mom > 0 ? "+" : ""}${timeOverview.mom}%` : t("stats.trends.not_enough_data")}</p>
-            <p className="text-xs text-muted-foreground mt-1 truncate">{timeOverview ? `${fmt(timeOverview.previousNet)} → ${fmt(timeOverview.currentNet)}` : t("stats.trends.mom_desc")}</p>
-            <Progress value={timeOverview ? Math.min(100, Math.abs(timeOverview.mom)) : 0} className="h-1 mt-3" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-3">
-            <p className="text-xs text-muted-foreground flex items-center gap-1.5">{t("stats.trends.yoy_change")}</p>
-            <p className={`text-2xl font-semibold mt-1 ${timeOverview?.yoy >= 0 ? "text-positive" : "text-negative"}`}>{timeOverview?.yoy != null ? `${timeOverview.yoy > 0 ? "+" : ""}${timeOverview.yoy}%` : t("stats.trends.not_enough_data")}</p>
-            <p className="text-xs text-muted-foreground mt-1 truncate">{timeOverview ? `${fmt(timeOverview.yoyNet)} → ${fmt(timeOverview.currentNet)}` : t("stats.trends.yoy_desc")}</p>
-            <Progress value={timeOverview ? Math.min(100, Math.abs(timeOverview.yoy)) : 0} className="h-1 mt-3" />
-          </CardContent>
-        </Card>
-      </div>
-
-      <div>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.trends.savings_rate_over_time")}</CardTitle><CardDescription>{period === "day" ? "7-day rolling • last 30 days" : t("stats.trends.net_income_per_period", { period })}</CardDescription></CardHeader>
-          <CardContent>
-            {!timeOverview ? <Skeleton className="h-56 w-full" /> : period === "day" ? (
-              <div className="flex flex-col items-center justify-center py-8 text-center gap-3">
-                <p className="text-sm font-medium">{t("stats.trends.daily_savings_na")}</p>
-                <p className="text-xs text-muted-foreground max-w-[320px]">{t("stats.trends.daily_savings_na_desc")}</p>
-              </div>
-            ) : savingsRateSeries.length === 0 ? <p className="text-sm text-muted-foreground py-8 text-center">{t("stats.trends.no_period_data")}</p> : (
-              <ChartContainer config={{ rate: { label: "Savings %", color: "hsl(var(--chart-3))" } }} className="h-56 w-full">
-                <LineChart data={savingsRateSeries} margin={{ left: 12, right: 12 }}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} />
-                  <YAxis tickLine={false} axisLine={false} tickFormatter={(v) => `${v}%`} fontSize={11} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Line dataKey="rate" type="monotone" stroke="var(--color-rate)" strokeWidth={2} dot={{ r: 3 }} />
-                </LineChart>
-              </ChartContainer>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.trends.net_flow_per_period")}</CardTitle>{period === "day" && <CardDescription>Last 30 days</CardDescription>}</CardHeader>
-        <CardContent>
-          {!timeOverview ? <Skeleton className="h-64 w-full" /> : netFlowSeries.length === 0 ? <p className="text-sm text-muted-foreground py-8 text-center">{t("stats.trends.no_data")}</p> : (
-            <ChartContainer config={{ net: { label: "Net", color: "hsl(var(--chart-1))" } }} className="h-64 w-full">
-              <BarChart data={netFlowSeries}>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} />
-                <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => new Intl.NumberFormat(undefined, { notation: "compact" }).format(v as number)} />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Bar dataKey="net" radius={[6, 6, 0, 0]}>
-                  {netFlowSeries.map((entry: any, idx: number) => (
-                    <Cell key={idx} fill={entry.net >= 0 ? "hsl(var(--chart-2))" : "hsl(var(--chart-5))"} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ChartContainer>
-          )}
-        </CardContent>
-      </Card>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.trends.transactions_per_period")}</CardTitle>{period === "day" && <CardDescription>Last 30 days</CardDescription>}</CardHeader>
-          <CardContent>
-            {!timeOverview ? <Skeleton className="h-56 w-full" /> : countSeries.length === 0 ? <p className="text-sm text-muted-foreground py-8 text-center">{t("stats.trends.no_data")}</p> : (
-              <ChartContainer config={{ count: { label: "Count", color: "hsl(var(--chart-4))" } }} className="h-56 w-full">
-                <AreaChart data={countSeries} margin={{ left: 12, right: 12 }}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} />
-                  <YAxis tickLine={false} axisLine={false} fontSize={11} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Area dataKey="count" type="monotone" stroke="var(--color-count)" fill="var(--color-count)" fillOpacity={0.15} strokeWidth={2} dot={false} />
-                </AreaChart>
-              </ChartContainer>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.trends.burn_and_runway")} <CardHelp text={t("stats.help.burn_and_runway")} /></CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            {!cashflow ? <Skeleton className="h-40 w-full" /> : (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="border rounded-lg p-3">
-                    <p className="text-xs text-muted-foreground flex items-center gap-1">{t("stats.trends.burn_rate")}</p>
-                    <p className="text-lg font-semibold font-mono">{fmt2(cashflow.burnRate)}/mo</p>
-                    <p className="text-xs text-muted-foreground">{t("stats.trends.avg_monthly_expense")}</p>
-                  </div>
-                  <div className="border rounded-lg p-3">
-                    <p className="text-xs text-muted-foreground flex items-center gap-1">{t("stats.trends.runway_label")}</p>
-                    <p className="text-lg font-semibold">{cashflow.runwayMonths ?? "∞"} <span className="text-xs font-normal text-muted-foreground">{t("stats.trends.months")}</span></p>
-                    <p className="text-xs text-muted-foreground">{fmt2(cashflow.currentNetWorth)} {t("stats.trends.current")}</p>
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-xs mb-1"><span className="text-muted-foreground">{t("stats.trends.positive_months")}</span><span className="font-medium">{cashflow.cycles.positiveMonths}/{cashflow.cycles.total} ({cashflow.cycles.positiveRatio}%)</span></div>
-                  <Progress value={cashflow.cycles.positiveRatio} className="h-2" />
-                </div>
-                <div className="flex gap-2">
-                  <div className="flex items-center gap-2 text-xs"><span className="h-2.5 w-2.5 rounded-sm bg-positive" /> {cashflow.cycles.positiveMonths} {t("stats.trends.positive_label")}</div>
-                  <div className="flex items-center gap-2 text-xs"><span className="h-2.5 w-2.5 rounded-sm bg-negative" /> {cashflow.cycles.negativeMonths} {t("stats.trends.negative_label")}</div>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  )
-}
-
-// Spending Tab
-function SpendingTab({ period: _period, walletId, fromDate, toDate }: { period: string; walletId: string; fromDate: Date | null; toDate: Date | null }) {
-  const { t } = useTranslation("finances")
-  const qFrom = fromDate?.toISOString() ?? "all"
-  const qTo = toDate?.toISOString() ?? "all"
-  const qWallet = walletId ?? "all"
-  const { data: categoryOverview } = useFetch<any>("/api/stats/categories", { queryKey: ["stats", "categories", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const { data: spending } = useFetch<any>("/api/stats/analytics/spending", { queryKey: ["analytics", "spending", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const cur = "USD"
-  // try to get real currency from snapshot fallback
-  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const currency = snapshot?.currency ?? cur
-  const fmt = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 0 }).format(n)
-  const fmt2 = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency }).format(n)
-
-  return (
-    <div className="space-y-4 md:space-y-6">
-      {walletId === "all" && <BudgetHistory from={fromDate ?? undefined} to={toDate ?? undefined} />}
-      <RecurringCard from={fromDate ?? undefined} to={toDate ?? undefined} walletId={walletId === "all" ? undefined : walletId} />
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6">
-        <div className="lg:col-span-6"><SpendingCategoryChart startDate={fromDate} endDate={toDate} walletId={walletId === "all" ? null : walletId} /></div>
-        <Card className="lg:col-span-6">
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.spending.top_spending_bar")}</CardTitle></CardHeader>
-          <CardContent>
-            {!categoryOverview ? <Skeleton className="h-64 w-full" /> : (
-              <ChartContainer config={{ total: { label: "Spent", color: "hsl(var(--chart-5))" } }} className="h-64 w-full">
-                <BarChart data={[...(categoryOverview.top ?? [])].slice(0, 6).reverse().map((c: any) => ({ name: c.category.length > 14 ? c.category.slice(0, 14) + "…" : c.category, total: Number(c.totalSpent), share: c.share }))} layout="vertical" margin={{ left: 8, right: 24 }}>
-                  <CartesianGrid horizontal={false} strokeDasharray="3 3" opacity={0.3} />
-                  <XAxis type="number" tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => new Intl.NumberFormat(undefined, { notation: "compact" }).format(v as number)} />
-                  <YAxis type="category" dataKey="name" tickLine={false} axisLine={false} fontSize={11} width={90} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="total" fill="var(--color-total)" radius={[0, 6, 6, 0]} />
-                </BarChart>
-              </ChartContainer>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.spending.fastest_growing")}</CardTitle><CardDescription>{t("stats.spending.last_30_vs_prev")}</CardDescription></CardHeader>
-          <CardContent>
-            {!categoryOverview ? <Skeleton className="h-56 w-full" /> : (categoryOverview.fastestGrowing?.length ? (
-              <ChartContainer config={{ growth: { label: "Growth %", color: "hsl(var(--chart-2))" } }} className="h-56 w-full">
-                <BarChart data={categoryOverview.fastestGrowing.map((c: any) => ({ name: c.category.length > 12 ? c.category.slice(0, 12) + "…" : c.category, growth: c.growth }))}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                  <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={11} />
-                  <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => `${v}%`} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="growth" radius={[6, 6, 0, 0]}>
-                    {categoryOverview.fastestGrowing.map((_: any, idx: number) => (
-                      <Cell key={idx} fill={categoryOverview.fastestGrowing[idx].growth >= 0 ? "hsl(var(--chart-5))" : "hsl(var(--chart-2))"} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ChartContainer>
-            ) : <p className="text-xs text-muted-foreground py-8 text-center">{t("stats.spending.no_growth_data")}</p>)}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.spending.most_volatile")} <CardHelp text={t("stats.help.most_volatile")} /></CardTitle><CardDescription>{t("stats.spending.cv_desc")}</CardDescription></CardHeader>
-          <CardContent>
-            {!categoryOverview ? <Skeleton className="h-56 w-full" /> : (
-              <ChartContainer config={{ cv: { label: "CV %", color: "hsl(var(--chart-4))" } }} className="h-56 w-full">
-                <BarChart data={(categoryOverview.mostVolatile ?? []).map((c: any) => ({ name: c.category.length > 12 ? c.category.slice(0, 12) + "…" : c.category, cv: c.cv }))}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                  <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={11} />
-                  <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => `${v}%`} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="cv" fill="var(--color-cv)" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ChartContainer>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card className="lg:col-span-2">
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.spending.averages_distribution")}</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            {!spending ? <Skeleton className="h-40 w-full" /> : (
-              <>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="border rounded-lg p-3 text-center bg-muted/30"><p className="text-[11px] text-muted-foreground uppercase">{t("stats.spending.per_day")}</p><p className="font-mono font-semibold mt-1">{fmt(spending.avgPerDay)}</p></div>
-                  <div className="border rounded-lg p-3 text-center bg-muted/30"><p className="text-[11px] text-muted-foreground uppercase">{t("stats.spending.per_week")}</p><p className="font-mono font-semibold mt-1">{fmt(spending.avgPerWeek)}</p></div>
-                  <div className="border rounded-lg p-3 text-center bg-muted/30"><p className="text-[11px] text-muted-foreground uppercase">{t("stats.spending.per_month")}</p><p className="font-mono font-semibold mt-1">{fmt(spending.avgPerMonth)}</p></div>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  <div className="border rounded-md p-2"><p className="text-muted-foreground">{t("stats.spending.mean")}</p><p className="font-mono font-medium">{fmt2(spending.mean)}</p></div>
-                  <div className="border rounded-md p-2"><p className="text-muted-foreground">{t("stats.spending.median")}</p><p className="font-mono font-medium">{fmt2(spending.median)}</p></div>
-                  <div className="border rounded-md p-2"><p className="text-muted-foreground">{t("stats.spending.std_dev")}</p><p className="font-mono font-medium">{fmt2(spending.std)}</p></div>
-                  <div className="border rounded-md p-2"><p className="text-muted-foreground">{t("stats.spending.count")}</p><p className="font-medium">{spending.count} {t("stats.spending.tx")}</p></div>
-                </div>
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="text-muted-foreground">{t("stats.spending.min_max", { min: fmt2(spending.distribution.min), max: fmt2(spending.distribution.max) })}</span>
-                  <Separator orientation="vertical" className="h-4" />
-                  <span className="font-mono">{fmt2(spending.totalExpense)} {t("stats.spending.total_label")}</span>
-                </div>
-                <ChartContainer config={{ avg: { label: "Avg", color: "hsl(var(--chart-1))" } }} className="h-28 w-full">
-                  <BarChart data={[{ name: "Per day", v: spending.avgPerDay }, { name: "Per week", v: spending.avgPerWeek }, { name: "Per month", v: spending.avgPerMonth }]}>
-                    <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={11} />
-                    <YAxis hide />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <Bar dataKey="v" fill="var(--color-avg)" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ChartContainer>
-              </>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.spending.spikes_irregular")} <CardHelp text={t("stats.help.spikes")} /></CardTitle><CardDescription>{t("stats.spending.spikes_threshold", { threshold: spending ? fmt2(spending.mean + 2 * spending.std) : "—" })}</CardDescription></CardHeader>
-          <CardContent>
-            {!spending ? <Skeleton className="h-40 w-full" /> : spending.spikes?.length ? (
-              <>
-                <ChartContainer config={{ amount: { label: "Amount", color: "hsl(var(--chart-5))" } }} className="h-36 w-full">
-                  <BarChart data={spending.spikes.slice(0, 6).map((s: any, i: number) => ({ name: `#${i + 1}`, amount: Number(s.amount) }))}>
-                    <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                    <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={11} />
-                    <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => new Intl.NumberFormat(undefined, { notation: "compact" }).format(v as number)} />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <Bar dataKey="amount" fill="var(--color-amount)" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ChartContainer>
-                <div className="mt-3 space-y-1.5 max-h-[120px] overflow-auto pr-1">
-                  {spending.spikes.slice(0, 5).map((s: any) => (
-                    <div key={s.id} className="flex justify-between text-xs border rounded-md px-2 py-1.5">
-                      <span className="truncate pr-2">{s.description ?? "—"} • {s.transaction_date ? new Date(s.transaction_date).toLocaleDateString() : ""}</span>
-                      <span className="font-mono font-medium shrink-0">{fmt(Number(s.amount))}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            ) : <p className="text-xs text-muted-foreground py-8 text-center">{t("stats.spending.no_spikes")}</p>}
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  )
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
-// Income & Flow Tab
-// ──────────────────────────────────────────────────────────────────────────────
-function IncomeFlowTab({ period, walletId, fromDate, toDate }: { period: string; walletId: string; fromDate: Date | null; toDate: Date | null }) {
-  const { t } = useTranslation("finances")
-  const qFrom = fromDate?.toISOString() ?? "all"
-  const qTo = toDate?.toISOString() ?? "all"
-  const qWallet = walletId ?? "all"
-  const { data: income } = useFetch<any>("/api/stats/analytics/income", { queryKey: ["analytics", "income", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const { data: cashflow } = useFetch<any>("/api/stats/analytics/cashflow", { queryKey: ["analytics", "cashflow", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const cur = snapshot?.currency ?? "USD"
-  const fmt = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(n)
-  const fmt2 = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(n)
-
-  return (
-    <div className="space-y-4 md:space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6">
-        <div className="lg:col-span-6"><IncomeExpenseChart period={period as any} walletId={walletId === "all" ? undefined : walletId} from={fromDate ?? undefined} to={toDate ?? undefined} /></div>
-        <div className="lg:col-span-6"><CashflowChart period={period as any} walletId={walletId === "all" ? null : walletId} from={fromDate ?? undefined} to={toDate ?? undefined} /></div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.income_flow.income_overview")}</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            {!income ? <Skeleton className="h-36 w-full" /> : (
-              <>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("stats.income_flow.total")}</p><p className="font-mono font-semibold">{fmt(income.totalIncome)}</p><p className="text-xs text-muted-foreground">{t("stats.income_flow.transactions", { count: income.count })}</p></div>
-                  <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("stats.income_flow.avg")}</p><p className="font-mono font-semibold">{fmt(income.avg)}</p><p className="text-xs text-muted-foreground">{t("stats.income_flow.between", { days: income.frequency })}</p></div>
-                </div>
-                <div className="border rounded-lg p-3 bg-muted/20">
-                  <p className="text-xs font-medium flex items-center gap-1.5">{t("stats.income_flow.stability", { score: income.stabilityScore })}</p>
-                  <Progress value={income.stabilityScore} className="h-1.5 mt-2" />
-                  <p className="text-xs text-muted-foreground mt-1">{t("stats.income_flow.cv_std", { cv: income.cv, std: fmt2(income.std) })}</p>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.income_flow.irregular_income")}</CardTitle><CardDescription>{t("stats.income_flow.irregular_threshold")}</CardDescription></CardHeader>
-          <CardContent>
-            {!income ? <Skeleton className="h-36 w-full" /> : income.irregular?.length ? (
-              <div className="space-y-2">
-                <ChartContainer config={{ amount: { label: "Amount", color: "hsl(var(--chart-2))" } }} className="h-32 w-full">
-                  <BarChart data={income.irregular.map((r: any, i: number) => ({ name: `#${i + 1}`, amount: Number(r.amount) }))}>
-                    <XAxis dataKey="name" tickLine={false} axisLine={false} />
-                    <YAxis hide />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <Bar dataKey="amount" fill="var(--color-amount)" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ChartContainer>
-                <div className="space-y-1 max-h-[100px] overflow-auto pr-1">
-                  {income.irregular.map((r: any, idx: number) => (
-                    <div key={idx} className="flex justify-between text-xs border rounded px-2 py-1"><span>{r.date ? new Date(r.date).toLocaleDateString() : `#${idx + 1}`}</span><span className="font-mono">{fmt(Number(r.amount))}</span></div>
-                  ))}
-                </div>
-              </div>
-            ) : <p className="text-xs text-muted-foreground py-8 text-center">{t("stats.income_flow.no_irregular")}</p>}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.income_flow.cash_flow_health")}</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            {!cashflow ? <Skeleton className="h-36 w-full" /> : (
-              <>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="border rounded-md p-2"><p className="text-muted-foreground">{t("stats.income_flow.avg_net")}</p><p className={`font-mono font-semibold ${cashflow.avgNet >= 0 ? "text-positive" : "text-negative"}`}>{fmt(cashflow.avgNet)}</p></div>
-                  <div className="border rounded-md p-2"><p className="text-muted-foreground">{t("stats.income_flow.current_net_worth")}</p><p className="font-mono font-semibold">{fmt(cashflow.currentNetWorth)}</p></div>
-                </div>
-                <ChartContainer config={{ net: { label: "Net", color: "hsl(var(--chart-1))" } }} className="h-32 w-full">
-                  <BarChart data={(cashflow.netFlow ?? []).slice(-8).map((p: any) => ({ name: calendarDate(p.periodStart).toLocaleString(undefined, { month: "short" }), net: Number(p.net) }))}>
-                    <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={10} />
-                    <YAxis hide />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <Bar dataKey="net" radius={[6, 6, 0, 0]}>
-                      {(cashflow.netFlow ?? []).slice(-8).map((p: any, i: number) => <Cell key={i} fill={Number(p.net) >= 0 ? "hsl(var(--chart-2))" : "hsl(var(--chart-5))"} />)}
-                    </Bar>
-                  </BarChart>
-                </ChartContainer>
-                <div className="flex gap-1.5 flex-wrap text-xs">
-                  <Badge variant={cashflow.avgNet >= 0 ? "secondary" : "destructive"}>{cashflow.avgNet >= 0 ? "Surplus" : "Deficit"}</Badge>
-                  <Badge variant="outline">{cashflow.cycles.positiveMonths} / {cashflow.cycles.total} positive months</Badge>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {cashflow?.netFlow && (
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.income_flow.cumulative_trajectory")}</CardTitle><CardDescription>{t("stats.income_flow.running_sum")}</CardDescription></CardHeader>
-          <CardContent>
-            <ChartContainer config={{ cum: { label: "Cumulative", color: "hsl(var(--chart-1))" } }} className="h-56 w-full">
-              <AreaChart data={(() => { let acc = 0; return (cashflow.netFlow ?? []).map((p: any) => { acc += Number(p.net); const d = calendarDate(p.periodStart); return { label: d.toLocaleString(undefined, { month: "short" }), cum: Number(acc.toFixed(2)) } }) })()} margin={{ left: 12, right: 12 }}>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} />
-                <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => new Intl.NumberFormat(undefined, { notation: "compact" }).format(v as number)} />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Area dataKey="cum" type="monotone" stroke="var(--color-cum)" fill="var(--color-cum)" fillOpacity={0.12} strokeWidth={2} dot={false} />
-              </AreaChart>
-            </ChartContainer>
-          </CardContent>
-        </Card>
-      )}
-    </div>
-  )
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
-// Wallets Tab
-// ──────────────────────────────────────────────────────────────────────────────
-function WalletsTab({ walletId: _walletId }: { walletId: string }) {
-  const { t } = useTranslation("finances")
-  const { data: walletOverview } = useFetch<any>("/api/stats/wallets", { queryKey: ["stats", "wallets-overview"] })
-  const { data: snapshot } = useFetch<any>("/api/stats/snapshot", { queryKey: ["stats", "snapshot", "all", "all", "all"], query: {} })
-  const cur = snapshot?.currency ?? walletOverview?.currency ?? "USD"
-  const fmt = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(n)
-
-  const pieData = useMemo(() => (walletOverview?.wallets ?? []).slice(0, 6).map((w: any, idx: number) => ({ name: w.name, value: Number(w.convertedBalance), fill: `hsl(var(--chart-${(idx % 5) + 1}))` })), [walletOverview])
-  const barData = useMemo(() => [...(walletOverview?.wallets ?? [])].sort((a: any, b: any) => b.convertedBalance - a.convertedBalance).slice(0, 6).map((w: any) => ({ name: w.name.length > 12 ? w.name.slice(0, 12) + "…" : w.name, balance: Number(w.convertedBalance) })), [walletOverview])
-
-  return (
-    <div className="space-y-4 md:space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:items-stretch">
-        <Card className="lg:col-span-2 flex flex-col overflow-hidden lg:h-[520px]">
-          <CardHeader className="pb-3 shrink-0"><CardTitle className="text-sm flex items-center gap-2">{t("stats.wallets_tab.balance_per_wallet")}</CardTitle><CardDescription>{t("stats.wallets_tab.contribution_to_total", { total: fmt(walletOverview?.totalWealth ?? 0) })}</CardDescription></CardHeader>
-          <CardContent className="space-y-2 flex-1 overflow-auto pr-1 min-h-0 pt-1 pb-2">
-            {!walletOverview ? <Skeleton className="h-64 w-full" /> : walletOverview.wallets?.length === 0 ? <p className="text-sm text-muted-foreground py-8 text-center">{t("stats.wallets_tab.no_wallets")}</p> : walletOverview.wallets.map((w: any) => (
-              <div key={w.id} className="flex items-center justify-between gap-3 rounded-lg border p-3 hover:bg-muted/30 transition-colors">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">{w.name} <span className="text-muted-foreground">· {w.currency}</span> {w.isSavingAccount ? <Badge variant="secondary" className="ml-1 text-[10px] h-4 px-1">{t("stats.wallets_tab.savings")}</Badge> : null}</p>
-                  <p className="text-xs text-muted-foreground">{w.transactionCount} tx • {w.contribution}%</p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="text-sm font-mono font-medium">{fmt(w.convertedBalance)}</p>
-                  <Progress value={w.contribution} className="h-1 w-24 ml-auto mt-1" />
-                  <p className="text-[11px] text-muted-foreground font-mono">{new Intl.NumberFormat(undefined, { style: "currency", currency: w.currency }).format(Number(w.balance))}</p>
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-        <div className="flex flex-col gap-4 lg:h-[520px]">
-          <Card className="flex-1 flex flex-col overflow-hidden">
-            <CardHeader className="pb-3 shrink-0"><CardTitle className="text-sm flex items-center gap-2">{t("stats.wallets_tab.ranking_usage")}</CardTitle></CardHeader>
-            <CardContent className="space-y-4 text-xs flex-1 overflow-auto min-h-0">
-              <div>
-                <p className="font-medium mb-2 flex items-center gap-1.5"><TrophyMini /> {t("stats.wallets_tab.top_by_balance")}</p>
-                {!walletOverview ? <Skeleton className="h-16 w-full" /> : walletOverview.ranking?.slice(0, 4).map((r: any) => (
-                  <div key={r.walletId} className="flex justify-between py-1.5 border-b last:border-0"><span className="truncate pr-2">#{r.rank} {r.name}</span><span className="font-mono shrink-0">{fmt(r.convertedBalance)}</span></div>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><p className="font-medium mb-1">{t("stats.wallets_tab.most_used")}</p>{walletOverview?.mostUsed?.map((w: any) => <div key={w.walletId} className="flex justify-between py-1"><span className="truncate pr-1">{w.name}</span><span className="font-mono">{w.count}</span></div>) ?? <Skeleton className="h-8 w-full" />}</div>
-                <div><p className="font-medium mb-1">{t("stats.wallets_tab.least_used")}</p>{walletOverview?.leastUsed?.map((w: any) => <div key={w.walletId} className="flex justify-between py-1"><span className="truncate pr-1">{w.name}</span><span className="font-mono">{w.count}</span></div>)}</div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="flex-1 flex flex-col overflow-hidden">
-            <CardHeader className="pb-3 shrink-0"><CardTitle className="text-sm">{t("stats.wallets_tab.wealth_composition")}</CardTitle></CardHeader>
-            <CardContent className="flex-1 overflow-auto min-h-0">
-              {!walletOverview ? <Skeleton className="h-48 w-full" /> : pieData.length === 0 ? <p className="text-xs text-muted-foreground py-4 text-center">{t("stats.wallets_tab.no_data")}</p> : (
-                <ChartContainer config={pieData.reduce((acc: any, cur: any) => { acc[cur.name] = { label: cur.name, color: cur.fill }; return acc }, {})} className="h-48 w-full">
-                  <PieChart>
-                    <ChartTooltip content={<ChartTooltipContent hideLabel />} />
-                    <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={52} outerRadius={78} paddingAngle={2} strokeWidth={0}>
-                      {pieData.map((e: any) => <Cell key={e.name} fill={e.fill} />)}
-                    </Pie>
-                  </PieChart>
-                </ChartContainer>
-              )}
-              <div className="mt-3 space-y-1">
-                {pieData.map((p: any) => (
-                  <div key={p.name} className="flex items-center justify-between text-xs"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded" style={{ background: p.fill }} />{p.name}</div><span className="font-mono">{fmt(p.value)}</span></div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+        )}
+        <div className="sm:ml-auto sm:w-56">
+          <WalletSelect allLabel={tGeneral("all_wallets")} wallets={wallets ?? []} value={walletId} onSelect={setWalletId} />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.wallets_tab.ranked_bar")}</CardTitle></CardHeader>
-          <CardContent>
-            {!walletOverview ? <Skeleton className="h-56 w-full" /> : (
-              <ChartContainer config={{ balance: { label: "Balance", color: "hsl(var(--chart-1))" } }} className="h-56 w-full">
-                <BarChart data={barData}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                  <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={11} />
-                  <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => new Intl.NumberFormat(undefined, { notation: "compact" }).format(v as number)} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="balance" fill="var(--color-balance)" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ChartContainer>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.wallets_tab.transactions_per_wallet")}</CardTitle><CardDescription>{t("stats.wallets_tab.usage_intensity")}</CardDescription></CardHeader>
-          <CardContent>
-            {!walletOverview ? <Skeleton className="h-56 w-full" /> : (
-              <ChartContainer config={{ cnt: { label: "Tx", color: "hsl(var(--chart-3))" } }} className="h-56 w-full">
-                <BarChart data={(walletOverview.wallets ?? []).slice(0, 6).map((w: any) => ({ name: w.name.length > 10 ? w.name.slice(0, 10) + "…" : w.name, cnt: w.transactionCount }))}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                  <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={11} />
-                  <YAxis tickLine={false} axisLine={false} fontSize={11} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="cnt" fill="var(--color-cnt)" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ChartContainer>
-            )}
-          </CardContent>
-        </Card>
+      <Months range={range} daily={oneMonth} />
+      <div className={cn("grid grid-cols-1 gap-8", !oneMonth && "lg:grid-cols-2")}>
+        <Categories range={range} before={before} currency={currency} oneMonth={oneMonth} />
+        {/* Always the last 12 months, so it has no place in a one-month view */}
+        {!oneMonth && <NetWorthChart />}
       </div>
-    </div>
-  )
-}
-
-function TrophyMini() { return <span className="h-4 w-4 rounded bg-amber-500/20 text-amber-600 grid place-items-center text-[10px]">🏆</span> }
-
-// Insights Tab
-function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId: string; fromDate: Date | null; toDate: Date | null }) {
-  const { t } = useTranslation("finances")
-  const qFrom = fromDate?.toISOString() ?? "all"
-  const qTo = toDate?.toISOString() ?? "all"
-  const qWallet = walletId ?? "all"
-  const { data: behavioral } = useFetch<any>("/api/stats/analytics/behavioral", { queryKey: ["analytics", "behavioral", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const { data: health } = useFetch<any>("/api/stats/analytics/health", { queryKey: ["analytics", "health", qFrom, qTo, qWallet], query: { from: fromDate?.toISOString(), to: toDate?.toISOString(), walletId: walletId !== "all" ? walletId : undefined } })
-  const cur = health?.currency ?? "USD"
-  const fmt = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(n)
-
-  const measures = health?.measures
-  const healthCards = measures ? [
-    { key: "savings_rate", points: health.scores.savingsRate, icon: PiggyBank, value: measures.savingsRate != null ? `${measures.savingsRate}%` : "—" },
-    { key: "cushion", points: health.scores.cushionMonths, icon: Shield, value: measures.cushionMonths != null ? t("stats.insights.months_value", { value: measures.cushionMonths }) : "—" },
-    { key: "in_black", points: health.scores.monthsInBlack, icon: Target, value: `${measures.monthsInBlack}/${health.months}` },
-    { key: "variation", points: health.scores.spendingVariation, icon: Activity, value: measures.spendingVariation != null ? `±${measures.spendingVariation}%` : "—" },
-  ] : []
-
-  return (
-    <div className="space-y-4 md:space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.spending_by_hour")}</CardTitle><CardDescription>{behavioral ? t("stats.insights.transactions_in_range", { count: behavioral.totalTransactions }) : t("stats.insights.hourly_distribution")}</CardDescription></CardHeader>
-          <CardContent>
-            {!behavioral ? <Skeleton className="h-56 w-full" /> : (
-              <ChartContainer config={{ total: { label: "Total", color: "hsl(var(--chart-1))" } }} className="h-56 w-full">
-                <BarChart data={behavioral.byHour.map((b: any) => ({ hour: `${String(b.hour).padStart(2, "0")}:00`, total: Number(b.total) }))}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                  <XAxis dataKey="hour" tickLine={false} axisLine={false} fontSize={10} interval={2} />
-                  <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => new Intl.NumberFormat(undefined, { notation: "compact" }).format(v as number)} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="total" fill="var(--color-total)" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ChartContainer>
-            )}
-            {behavioral && <p className="text-xs text-muted-foreground mt-2">{t("stats.insights.peak_hour", { hour: behavioral.byHour.reduce((max: any, cur: any) => cur.total > max.total ? cur : max, { hour: 0, total: 0 }).hour })}</p>}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.by_weekday")}</CardTitle></CardHeader>
-          <CardContent>
-            {!behavioral ? <Skeleton className="h-56 w-full" /> : (
-              <ChartContainer config={{ total: { label: "Total", color: "hsl(var(--chart-2))" } }} className="h-56 w-full">
-                <BarChart data={behavioral.byWeekday.map((w: any, idx: number) => ({ day: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][idx], total: w.total }))}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
-                  <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={11} />
-                  <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => new Intl.NumberFormat(undefined, { notation: "compact" }).format(v as number)} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="total" fill="var(--color-total)" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ChartContainer>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.weekday_vs_weekend")}</CardTitle></CardHeader>
-          <CardContent>
-            {!behavioral ? <Skeleton className="h-64 w-full" /> : (
-              <>
-                <ChartContainer config={{ weekday: { label: t("stats.insights.weekday"), color: "hsl(var(--chart-1))" }, weekend: { label: t("stats.insights.weekend"), color: "hsl(var(--chart-5))" } }} className="h-44 w-full">
-                  <PieChart>
-                    <ChartTooltip content={<ChartTooltipContent hideLabel />} />
-                    <Pie data={[{ name: t("stats.insights.weekday"), value: Math.abs(behavioral.weekdayVsWeekend.weekday.total), fill: "hsl(var(--chart-1))" }, { name: t("stats.insights.weekend"), value: Math.abs(behavioral.weekdayVsWeekend.weekend.total), fill: "hsl(var(--chart-5))" }]} dataKey="value" nameKey="name" innerRadius={48} outerRadius={72} paddingAngle={3} strokeWidth={0} />
-                  </PieChart>
-                </ChartContainer>
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-between border rounded-md px-2.5 py-2"><span className="flex items-center gap-2"><span className="h-2 w-2 rounded bg-[hsl(var(--chart-1))]" />{t("stats.insights.weekday")}</span><span className="font-mono">{fmt(behavioral.weekdayVsWeekend.weekday.total)} • {t("stats.insights.tx_count_avg", { count: behavioral.weekdayVsWeekend.weekday.count, avg: fmt(behavioral.weekdayVsWeekend.weekday.avg) })}</span></div>
-                  <div className="flex justify-between border rounded-md px-2.5 py-2"><span className="flex items-center gap-2"><span className="h-2 w-2 rounded bg-[hsl(var(--chart-5))]" />{t("stats.insights.weekend")}</span><span className="font-mono">{fmt(behavioral.weekdayVsWeekend.weekend.total)} • {t("stats.insights.tx_count_avg", { count: behavioral.weekdayVsWeekend.weekend.count, avg: fmt(behavioral.weekdayVsWeekend.weekend.avg) })}</span></div>
-                  <p className="text-muted-foreground">{t("stats.insights.weekend_ratio", { ratio: behavioral.weekdayVsWeekend.ratio })}</p>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.payday_vs_non")}</CardTitle><CardDescription>{behavioral?.payday ? t("stats.insights.payday_desc", { day: (behavioral.payday).day }) : t("stats.insights.payday_not_set")}</CardDescription></CardHeader>
-          <CardContent>
-            {!behavioral ? <Skeleton className="h-64 w-full" /> : !behavioral.payday ? (
-              <div className="flex flex-col items-center justify-center py-10 text-center gap-3">
-                <p className="text-sm text-muted-foreground max-w-[260px]">{t("stats.insights.payday_not_set_desc")}</p>
-                <Button variant="outline" size="sm" asChild>
-                  <a href="/settings?category=account">{t("stats.insights.payday_set_action")}</a>
-                </Button>
-              </div>
-            ) : (
-              <>
-                <ChartContainer config={{ payday: { label: t("stats.insights.payday"), color: "hsl(var(--chart-2))" }, nonPayday: { label: t("stats.insights.off_payday"), color: "hsl(var(--chart-3))" } }} className="h-44 w-full">
-                  <BarChart data={[{ name: "Avg", payday: behavioral.payday.payday.avg, nonPayday: behavioral.payday.nonPayday.avg }]} layout="vertical">
-                    <CartesianGrid horizontal={false} strokeDasharray="3 3" opacity={0.3} />
-                    <XAxis type="number" tickLine={false} axisLine={false} fontSize={11} />
-                    <YAxis type="category" dataKey="name" tickLine={false} axisLine={false} />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <Bar dataKey="payday" fill="var(--color-payday)" radius={[0, 6, 6, 0]} />
-                    <Bar dataKey="nonPayday" fill="var(--color-nonPayday)" radius={[0, 6, 6, 0]} />
-                  </BarChart>
-                </ChartContainer>
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex justify-between"><span className="text-muted-foreground">{t("stats.insights.payday")}</span><span className="font-mono">{fmt(behavioral.payday.payday.total)} • {t("stats.insights.tx_count_avg", { count: behavioral.payday.payday.count, avg: fmt(behavioral.payday.payday.avg) })}</span></div>
-                  <div className="flex justify-between"><span className="text-muted-foreground">{t("stats.insights.non_payday")}</span><span className="font-mono">{fmt(behavioral.payday.nonPayday.total)} • {t("stats.insights.tx_count_avg", { count: behavioral.payday.nonPayday.count, avg: fmt(behavioral.payday.nonPayday.avg) })}</span></div>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.financial_health")} <CardHelp text={t("stats.help.health")} /></CardTitle>
-          <CardDescription>{health?.measures ? t("stats.insights.health_desc", { count: health.months }) : null}</CardDescription>
-          {health?.score != null && (
-            <div className="flex items-center gap-3 pt-2">
-              <span className="text-3xl font-semibold">{health.score}<span className="text-sm font-normal text-muted-foreground">/100</span></span>
-              <Progress value={health.score} className="h-2 flex-1" />
-              <span className="text-sm text-muted-foreground">{t(health.score >= 75 ? "stats.insights.score_good" : health.score >= 50 ? "stats.insights.score_fair" : "stats.insights.score_low")}</span>
-            </div>
-          )}
-        </CardHeader>
-        <CardContent>
-          {!health ? <Skeleton className="h-28 w-full" /> : !measures ? (
-            <p className="text-sm text-muted-foreground py-6 text-center">{t("stats.insights.health_not_enough", { required: health.requiredMonths, count: health.months })}</p>
-          ) : (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              {healthCards.map((card) => (
-                <div key={card.key} className="border rounded-lg p-3 bg-background">
-                  <div className="flex items-center justify-between mb-1"><p className="text-xs text-muted-foreground">{t(`stats.insights.${card.key}`)}</p><card.icon className="h-3.5 w-3.5 text-muted-foreground" /></div>
-                  <p className="text-lg font-semibold">{card.value}</p>
-                  {card.points != null && <Progress value={card.points} className="h-1.5 mt-2" />}
-                  <p className="text-xs text-muted-foreground mt-1">{t(`stats.insights.${card.key}_hint`, { amount: fmt(measures.typicalMonthlySpending) })}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+      <FlowChart from={range.from} to={range.to} walletId={wallet} />
+      {/* Budgets cover every wallet, so they are only shown unfiltered */}
+      {!wallet && !oneMonth && <BudgetHistory from={range.from} to={range.to} />}
+      {!wallet && thisMonth && <BudgetsCard />}
+      <RecurringCard from={range.from} to={range.to} walletId={wallet} />
+      <Habits range={range} currency={currency} />
+      {!oneMonth && <HealthSection walletId={wallet} />}
+    </PageContainer>
   )
 }

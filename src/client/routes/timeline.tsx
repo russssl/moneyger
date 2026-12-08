@@ -1,3 +1,5 @@
+import { Headline } from "@/client/components/layout/headline"
+import { Segmented } from "@/client/components/ui/segmented"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router"
 import { Plus, X } from "lucide-react"
@@ -142,13 +144,7 @@ function Timeline() {
       <PageHeading
         title={t("title")}
         actions={
-          <div className="inline-flex gap-0.5 bg-muted p-1">
-            {([1, 3, 6] as const).map((m) => (
-              <button key={m} onClick={() => setMonths(m)} aria-pressed={months === m} className={cn("px-3 py-1 text-xs", months === m ? "bg-background font-medium" : "text-muted-foreground")}>
-                {t("months", { count: m })}
-              </button>
-            ))}
-          </div>
+          <Segmented value={months} onChange={setMonths} options={([1, 3, 6] as const).map((m) => ({ value: m, label: t("months", { count: m }) }))} />
         }
       />
       {error ? (
@@ -159,11 +155,15 @@ function Timeline() {
         <p className="text-sm text-muted-foreground">{t("no_wallets")}</p>
       ) : (
         <>
-          <div title={t("safe_breakdown", { available: money(safe.available, data.currency), committed: money(safe.committed, data.currency), usual: money(safe.usual, data.currency) })}>
-            <p className={cn("font-mono text-4xl font-medium tracking-tight", safe.amount < 0 && "text-negative")}>{money(safe.amount, data.currency)}</p>
-            <p className="text-sm text-muted-foreground">{t("safe_until", { date: shortDate(safe.payday) })}</p>
+          <Headline
+            label={t("free_to_spend")}
+            value={money(safe.amount, data.currency)}
+            negative={safe.amount < 0}
+            title={t("safe_breakdown", { available: money(safe.available, data.currency), committed: money(safe.committed, data.currency), usual: money(safe.usual, data.currency) })}
+          >
+            <p>{t("safe_until", { date: shortDate(safe.payday) })}</p>
             <Accuracy forecast={data} />
-          </div>
+          </Headline>
 
           {!data.hasIncome && (
             <p className="border-l-2 border-amber-500 pl-3 text-sm">

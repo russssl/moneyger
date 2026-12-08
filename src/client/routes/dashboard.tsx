@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "@/client/hooks/use-auth"
 import { QuickActions } from "@/client/components/dashboard/quick-actions/quick-actions"
+import ShortcutAdd from "@/client/components/dashboard/shortcut-add"
 import PagesHeader from "@/client/components/layout/pages-header"
 import TotalBalance from "@/client/components/wallets/total-balance"
 import { TransactionList } from "@/client/components/transactions/transaction-list"
@@ -29,6 +30,7 @@ function DashboardPage() {
     <AppLayout>
       <div className="min-h-screen bg-background">
         <PagesHeader />
+        <ShortcutAdd />
         <PageContainer>
           <PageHeading
             title={tBreadcrumbs("dashboard")}

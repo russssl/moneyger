@@ -1,4 +1,5 @@
 import db from "@/server/db";
+import { transactionSplits } from "@/server/db/transactionSplit";
 import { wallets } from "@/server/db/wallet";
 import { transactions } from "@/server/db/transaction";
 import { categories } from "@/server/db/category";
@@ -163,11 +164,19 @@ export async function getCategoryOverview(
   const mid = new Date(from.getTime() + spanMs / 2).toISOString();
   const cells = await query<{ category: string | null; categoryId: string | null; month: string; total: number; cnt: number; curr: number | null; prev: number | null }>(sql`
     with ${rowsCte({ userId, from, to, currency: mainCurrency, zone, walletId, type: "expense" })}
-    select ${categories.name} as category, ${categories.id} as "categoryId", to_char(rows.local, 'YYYY-MM') as month,
+    , parts as (
+      -- a split transaction counts under each of its categories
+      select coalesce(s.category_id, rows.category_id) as category_id, rows.at, rows.local,
+        rows.amount * coalesce((s.amount / nullif(t.amount, 0))::float8, 1) as amount
+      from rows
+      join ${transactions} t on t.id = rows.id
+      left join ${transactionSplits} s on s.transaction_id = rows.id
+    )
+    select ${categories.name} as category, ${categories.id} as "categoryId", to_char(parts.local, 'YYYY-MM') as month,
       sum(amount) as total, count(*)::int as cnt,
       sum(amount) filter (where at >= ${mid}::timestamp) as curr,
       sum(amount) filter (where at <= ${mid}::timestamp) as prev
-    from rows left join ${categories} on ${categories.id} = rows.category_id
+    from parts left join ${categories} on ${categories.id} = parts.category_id
     group by ${categories.id}, ${categories.name}, month`);
 
   const byCat = new Map<string, { categoryId: string | null; total: number; cnt: number }>();
@@ -370,7 +379,11 @@ export async function getSpendingAnalytics(
     select summary.*, coalesce((
       select json_agg(s) from (
         select id, amount, ${iso("at")} as transaction_date, description
-        from rows where amount > summary.mean + 2 * summary.std order by amount desc limit 10
+        from rows where amount > summary.mean + 2 * summary.std
+          -- rent and the like are large but not unusual
+          and not exists (select 1 from rows other where other.id <> rows.id and other.description = rows.description
+            and abs(other.amount - rows.amount) <= rows.amount * 0.06)
+        order by amount desc limit 10
       ) s), '[]') as spikes
     from summary`);
   const { count, mean, std, min, max, median, spikes } = stats!;
@@ -640,52 +653,8 @@ const points = (measure: Measure, value: number) => {
   return Math.round(Math.max(0, Math.min(1, (value - worst) / (best - worst))) * 100);
 };
 
-export async function getFinancialHealthIndicators(
-  userId: string,
-  from: Date,
-  to: Date,
-  mainCurrency: string,
-  walletId?: string,
-) {
-  const zone = await getTimeZone(userId);
-  const [activity] = await query<{ first: string | null }>(sql`
-    select to_char(min(day), 'YYYY-MM-DD') as first from wallet_digest
-    where user_id = ${userId} and count <> 0 ${walletId ? sql`and wallet_id = ${walletId}` : sql``}`);
-
-  // A month counts when it is over, lies inside the selected dates and starts no earlier than the first record
-  const complete: DateTime[] = [];
-  if (activity?.first) {
-    const start = DateTime.max(
-      DateTime.fromJSDate(dayOf(from, zone), { zone: "utc" }),
-      DateTime.fromISO(activity.first, { zone: "utc" }),
-    );
-    const end = DateTime.fromJSDate(dayOf(to, zone), { zone: "utc" }).endOf("day");
-    const today = DateTime.fromJSDate(dayOf(new Date(), zone), { zone: "utc" });
-    let month = start.startOf("month") < start ? start.startOf("month").plus({ months: 1 }) : start;
-    while (month.endOf("month") <= end && month.endOf("month") < today) {
-      complete.push(month);
-      month = month.plus({ months: 1 });
-    }
-  }
-
-  const base = { currency: mainCurrency, months: complete.length, requiredMonths: MIN_HEALTH_MONTHS };
-  if (complete.length < MIN_HEALTH_MONTHS) return { ...base, measures: null, scores: null, score: null };
-
-  // Midday keeps the calendar date intact when it is read in the user's zone
-  const series = await getIncomeExpenseSeriesFromDigest(
-    userId,
-    "month",
-    complete[0]!.set({ hour: 12 }).toJSDate(),
-    complete[complete.length - 1]!.endOf("month").set({ hour: 12 }).toJSDate(),
-    mainCurrency,
-    walletId,
-  );
-  const byMonth = new Map(series.map((p) => [p.periodStart.toISOString().slice(0, 7), p]));
-  const months = complete.map((month) => {
-    const point = byMonth.get(month.toFormat("yyyy-MM"));
-    return { income: point?.incomeConverted ?? 0, expense: point?.expenseConverted ?? 0 };
-  });
-
+/** The measures and score over some complete months, with the money held at the end of them. */
+function measureHealth(months: { income: number; expense: number }[], balance: number) {
   const income = months.reduce((sum, m) => sum + m.income, 0);
   const expense = months.reduce((sum, m) => sum + m.expense, 0);
   const mean = expense / months.length;
@@ -693,7 +662,6 @@ export async function getFinancialHealthIndicators(
   const sorted = months.map((m) => m.expense).sort((x, y) => x - y);
   const middle = Math.floor(sorted.length / 2);
   const typical = sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-  const balance = await getBalanceAtDateFromDigest(userId, new Date(), mainCurrency, undefined, walletId);
   const round = (value: number) => Number(value.toFixed(1));
 
   const measures = {
@@ -714,5 +682,56 @@ export async function getFinancialHealthIndicators(
   const available = Object.values(scores).filter((value) => value !== null);
   const score = Math.round(available.reduce((sum, value) => sum + value, 0) / available.length);
 
-  return { ...base, measures, scores, score };
+  return { measures, scores, score };
+}
+
+// Each score looks at this many complete months, and this many scores are kept
+const HEALTH_WINDOW = 6;
+const HEALTH_HISTORY = 12;
+
+export async function getFinancialHealthIndicators(userId: string, mainCurrency: string, walletId?: string) {
+  const zone = await getTimeZone(userId);
+  const [activity] = await query<{ first: string | null }>(sql`
+    select to_char(min(day), 'YYYY-MM-DD') as first from wallet_digest
+    where user_id = ${userId} and count <> 0 ${walletId ? sql`and wallet_id = ${walletId}` : sql``}`);
+
+  // A month counts when it is over and starts no earlier than the first record
+  const complete: DateTime[] = [];
+  if (activity?.first) {
+    const first = DateTime.fromISO(activity.first, { zone: "utc" });
+    const thisMonth = DateTime.fromJSDate(dayOf(new Date(), zone), { zone: "utc" }).startOf("month");
+    let month = DateTime.max(
+      first.startOf("month") < first ? first.startOf("month").plus({ months: 1 }) : first,
+      thisMonth.minus({ months: HEALTH_HISTORY + HEALTH_WINDOW - 1 }),
+    );
+    for (; month < thisMonth; month = month.plus({ months: 1 })) complete.push(month);
+  }
+
+  const base = { currency: mainCurrency, requiredMonths: MIN_HEALTH_MONTHS };
+  if (complete.length < MIN_HEALTH_MONTHS) return { ...base, history: [] };
+
+  // Midday keeps the calendar date intact when it is read in the user's zone
+  const monthEnd = (month: DateTime) => month.endOf("month").set({ hour: 12 }).toJSDate();
+  const series = await getIncomeExpenseSeriesFromDigest(
+    userId,
+    "month",
+    complete[0]!.set({ hour: 12 }).toJSDate(),
+    monthEnd(complete[complete.length - 1]!),
+    mainCurrency,
+    walletId,
+  );
+  const byMonth = new Map(series.map((p) => [p.periodStart.toISOString().slice(0, 7), p]));
+  const months = complete.map((month) => {
+    const point = byMonth.get(month.toFormat("yyyy-MM"));
+    return { income: point?.incomeConverted ?? 0, expense: point?.expenseConverted ?? 0 };
+  });
+
+  const ends = complete.map((_, i) => i).slice(MIN_HEALTH_MONTHS - 1).slice(-HEALTH_HISTORY);
+  const history = await Promise.all(ends.map(async (i) => {
+    const counted = months.slice(Math.max(0, i + 1 - HEALTH_WINDOW), i + 1);
+    const balance = await getBalanceAtDateFromDigest(userId, monthEnd(complete[i]!), mainCurrency, undefined, walletId);
+    return { month: complete[i]!.toFormat("yyyy-MM"), months: counted.length, ...measureHealth(counted, balance) };
+  }));
+
+  return { ...base, history };
 }

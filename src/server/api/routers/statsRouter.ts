@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { partAmount, partCategory, splitsOf } from "../services/splits";
+import { transactionSplits } from "@/server/db/transactionSplit";
 import { type AuthVariables } from "../authenticate";
 import { authenticated, getUserData } from "../authenticate";
 import { zValidator } from "@hono/zod-validator";
@@ -64,11 +66,12 @@ statsRouter.get(
         walletName: wallets.name,
         type: transactions.type,
         category: categories.name,
-        amount: sql<string>`sum(${savedAmount})`,
+        amount: sql<string>`sum(${partAmount})`,
       })
       .from(transactions)
       .innerJoin(wallets, eq(transactions.walletId, wallets.id))
-      .leftJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(transactionSplits, splitsOf)
+      .leftJoin(categories, eq(categories.id, partCategory))
       .leftJoin(transactionRates, rateInto(currency))
       .where(and(
         eq(transactions.userId, user.id),
@@ -109,11 +112,12 @@ statsRouter.get(
       .select({
         category: categories.name,
         currency: wallets.currency,
-        totalSpent: sql<number>`sum(${savedAmount})`.as("totalSpent"),
+        totalSpent: sql<number>`sum(${partAmount})`.as("totalSpent"),
       })
       .from(transactions)
       .leftJoin(transactionRates, rateInto(mainCurrency))
-      .leftJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(transactionSplits, splitsOf)
+      .leftJoin(categories, eq(categories.id, partCategory))
       .leftJoin(wallets, eq(transactions.walletId, wallets.id))
       .where(
         and(
@@ -126,7 +130,7 @@ statsRouter.get(
             ? lte(transactions.transaction_date, new Date(endDate))
             : undefined,
           walletId ? eq(transactions.walletId, walletId) : undefined,
-          category ? eq(transactions.categoryId, category) : undefined,
+          category ? sql`${partCategory} = ${category}` : undefined,
         ),
       )
       .groupBy(categories.id, categories.name, wallets.currency);
@@ -354,29 +358,11 @@ statsRouter.get(
 statsRouter.get(
   "/analytics/health",
   authenticated,
-  zValidator(
-    "query",
-    z.object({
-      from: z.coerce.date().optional(),
-      to: z.coerce.date().optional(),
-      walletId: z.string().optional(),
-    }),
-  ),
+  zValidator("query", z.object({ walletId: z.string().optional() })),
   async (c) => {
     const { user } = await getUserData(c);
-    const { from, to, walletId } = c.req.valid("query");
-    const currency = user.currency ?? "USD";
-    const f = from ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-    const t = to ?? new Date();
-    return c.json(
-      await Analytics.getFinancialHealthIndicators(
-        user.id,
-        f,
-        t,
-        currency,
-        walletId,
-      ),
-    );
+    const { walletId } = c.req.valid("query");
+    return c.json(await Analytics.getFinancialHealthIndicators(user.id, user.currency ?? "USD", walletId));
   },
 );
 

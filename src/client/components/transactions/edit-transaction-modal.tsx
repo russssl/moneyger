@@ -18,6 +18,9 @@ import LoadingButton from "@/client/components/common/loading-button";
 import { Skeleton } from "@/client/components/ui/skeleton";
 import { DateTime } from "luxon";
 import CategorySelect from "./category-select";
+import SplitFields, { splitReady, type SplitLine } from "./split-fields";
+import { type TransactionWithCategory } from "@/server/db/transaction";
+import { toast } from "sonner";
 
 type TransactionType = "income" | "expense" | "transfer";
 
@@ -26,6 +29,8 @@ interface EditTransactionModalProps {
   onOpenChange: (open: boolean) => void;
   onSave?: (transaction: any) => void;
   defaultTab?: TransactionType;
+  /** Edit this one instead of adding. Its type and wallets stay as they are. */
+  transaction?: TransactionWithCategory;
 }
 
 type State = {
@@ -36,10 +41,12 @@ type State = {
   selectedFirstWallet?: string;
   selectedSecondWallet?: string;
   selectedCategory?: string;
+  /** Parts of a split, or null for a single category */
+  splits: SplitLine[] | null;
 };
 
 type Action =
-  | { type: "reset"; payload: TransactionType }
+  | { type: "reset"; payload: State }
   | { type: "set"; field: keyof State; value: any };
 
 const initialState = (defaultTab: TransactionType): State => ({
@@ -50,12 +57,23 @@ const initialState = (defaultTab: TransactionType): State => ({
   selectedFirstWallet: undefined,
   selectedSecondWallet: undefined,
   selectedCategory: undefined,
+  splits: null,
+});
+
+const stateOf = (transaction: TransactionWithCategory): State => ({
+  date: new Date(transaction.transaction_date ?? Date.now()),
+  transactionType: transaction.type as TransactionType,
+  amount: Number(transaction.amount),
+  description: transaction.description ?? "",
+  selectedFirstWallet: transaction.walletId,
+  selectedCategory: transaction.categoryId ?? undefined,
+  splits: transaction.splits?.length ? transaction.splits.map((s) => ({ categoryId: s.categoryId, amount: s.amount })) : null,
 });
 
 function reducer(state: State, action: Action): State {
   switch (action.type) {
   case "reset":
-    return initialState(action.payload);
+    return action.payload;
   case "set":
     return { ...state, [action.field]: action.value };
   default:
@@ -68,6 +86,7 @@ export default function EditTransactionModal({
   onOpenChange,
   onSave,
   defaultTab = "expense",
+  transaction,
 }: EditTransactionModalProps) {
   const { t, i18n } = useTranslation("finances");
   const { t: tService } = useTranslation("service");
@@ -82,17 +101,22 @@ export default function EditTransactionModal({
     selectedFirstWallet,
     selectedSecondWallet,
     selectedCategory,
+    splits,
   } = state;
 
   const { data: walletsData, isLoading: isLoadingWallets } = useFetch<WalletType[]>(open ? "/api/wallets" : null, { queryKey: ["wallets", "list"] });
   const createTransaction = useMutation<any, NewTransaction>("/api/transactions", "POST", {
     invalidates: [["budgets"], ["transactions"], ["wallets"], ["wallets", "full"], ["stats", "net-worth"], ["stats"]],
   });
-  
+  const updateTransaction = useMutation<Record<string, unknown>, unknown>(() => `/api/transactions/${transaction?.id}`, "POST", {
+    invalidates: [["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]],
+  });
+  const editing = !!transaction;
+
   const sameWallet = selectedFirstWallet && selectedSecondWallet && selectedFirstWallet === selectedSecondWallet;
   // A transfer needs a destination; income and expenses need a category
   const canSave = selectedFirstWallet && date && amount > 0 && !sameWallet &&
-    (transactionType === "transfer" ? selectedSecondWallet : selectedCategory);
+    (transactionType === "transfer" ? editing || selectedSecondWallet : splits ? splitReady(amount, splits) : selectedCategory);
 
   const wallets = walletsData ?? [];
   const firstWallet = wallets.find((w) => w.id === selectedFirstWallet);
@@ -102,17 +126,33 @@ export default function EditTransactionModal({
   const toCurrencyCode = secondWallet?.currency;
   const fromCurrencyCode = firstWallet?.currency;
   
-  const shouldFetchExchangeRate = open && transactionType === "transfer" && fromCurrencyCode && toCurrencyCode && fromCurrencyCode !== toCurrencyCode;
+  const shouldFetchExchangeRate = open && !editing && transactionType === "transfer" && fromCurrencyCode && toCurrencyCode && fromCurrencyCode !== toCurrencyCode;
   const { data: exchangeRateData } = useFetch<{ rate: number; timestamp: number; isStale: boolean }>(shouldFetchExchangeRate ? `/api/wallets/exchange-rate?from=${fromCurrencyCode}&to=${toCurrencyCode}` : null);
   const { rate, timestamp, isStale } = exchangeRateData ?? { rate: 1, timestamp: 0, isStale: false };
   useEffect(() => {
-    if (!open) {
-      dispatch({ type: "reset", payload: defaultTab });
-    }
-  }, [open, defaultTab]);
+    dispatch({ type: "reset", payload: open && transaction ? stateOf(transaction) : initialState(defaultTab) });
+  }, [open, defaultTab, transaction]);
 
   const addTransaction = () => {
     if (!selectedFirstWallet || !date) return;
+
+    const parts = transactionType !== "transfer" && splits ? splits.map((s) => ({ categoryId: s.categoryId, amount: Number(s.amount) })) : undefined;
+    const category = transactionType === "transfer" || parts ? undefined : selectedCategory;
+
+    if (transaction) {
+      // The picker gives a day only, so the time of day is kept
+      const original = new Date(transaction.transaction_date ?? Date.now());
+      const moved = new Date(date);
+      moved.setHours(original.getHours(), original.getMinutes(), original.getSeconds(), original.getMilliseconds());
+      updateTransaction.mutate(
+        { amount, transaction_date: moved, description, categoryId: category, splits: parts },
+        {
+          onSuccess: () => onOpenChange(false),
+          onError: (error) => toast.error(error.message),
+        }
+      );
+      return;
+    }
 
     createTransaction.mutate(
       {
@@ -121,7 +161,8 @@ export default function EditTransactionModal({
         amount,
         transaction_date: date,
         description,
-        categoryId: transactionType === "transfer" ? undefined : selectedCategory,
+        categoryId: category,
+        splits: parts,
         type: transactionType,
       },
       {
@@ -135,6 +176,8 @@ export default function EditTransactionModal({
 
   const setTransactionType = (value: TransactionType) => {
     dispatch({ type: "set", field: "transactionType", value });
+    dispatch({ type: "set", field: "selectedCategory", value: undefined });
+    dispatch({ type: "set", field: "splits", value: null });
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -161,7 +204,7 @@ export default function EditTransactionModal({
     <Modal open={open} onOpenChange={onOpenChange}>
       <ModalContent onKeyDown={handleKeyDown}>
         <ModalHeader>
-          <ModalTitle>{t("add_transaction")}</ModalTitle>
+          <ModalTitle>{t(editing ? "edit_transaction" : "add_transaction")}</ModalTitle>
         </ModalHeader>
         <ModalBody>
           <div className="grid gap-3 w-full min-w-0">
@@ -200,10 +243,12 @@ export default function EditTransactionModal({
                 <div className="border-l-2 border-destructive py-1 pl-3 text-sm">{t("no_wallet_warning")}</div>
               ) : (
                 <>
-                  <TransactionTypeSelect
-                    value={transactionType}
-                    setValue={setTransactionType}
-                  />
+                  {!editing && (
+                    <TransactionTypeSelect
+                      value={transactionType}
+                      setValue={setTransactionType}
+                    />
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full min-w-0">
                     <div className="min-w-0">
                       <Label>{tGeneral("amount")}</Label>
@@ -224,12 +269,16 @@ export default function EditTransactionModal({
                       />
                     </div>
                   </div>
-                  <WalletSelect
+                  {editing ? (
+                    <p className="text-sm text-muted-foreground">
+                      {transaction.transfers?.[0]?.toWallet?.name ? `${transaction.wallet.name} → ${transaction.transfers[0].toWallet.name}` : transaction.wallet.name}
+                    </p>
+                  ) : <WalletSelect
                     wallets={wallets}
                     value={selectedFirstWallet ?? ""}
                     label={transactionType === "transfer" ? tGeneral("from_wallet") : tGeneral("wallet")}
                     onSelect={(value) => dispatch({ type: "set", field: "selectedFirstWallet", value })}
-                  />
+                  />}
                   {transactionType === "transfer" && selectedFirstWallet && selectedSecondWallet && rate !== 1 && (
                     <div className="border-l-2 border-foreground py-1 pl-3 font-mono text-sm">
                       <p>
@@ -248,7 +297,7 @@ export default function EditTransactionModal({
                     </div>
                   )}
 
-                  {transactionType === "transfer" && (
+                  {transactionType === "transfer" && !editing && (
                     <WalletSelect
                       wallets={wallets}
                       value={selectedSecondWallet ?? ""}
@@ -271,13 +320,29 @@ export default function EditTransactionModal({
                       className="w-full"
                     />
                   </div>
-                  {transactionType !== "transfer" && (
-                    <CategorySelect
-                      transactionType={transactionType}
-                      selectedCategory={selectedCategory}
-                      onCategoryChange={(categoryId) => dispatch({ type: "set", field: "selectedCategory", value: categoryId })}
+                  {transactionType !== "transfer" && (splits ? (
+                    <SplitFields
+                      type={transactionType}
+                      total={amount}
+                      lines={splits}
+                      onChange={(value) => dispatch({ type: "set", field: "splits", value })}
+                      onCancel={() => dispatch({ type: "set", field: "splits", value: null })}
                     />
-                  )}
+                  ) : (
+                    <div>
+                      <CategorySelect
+                        transactionType={transactionType}
+                        selectedCategory={selectedCategory}
+                        onCategoryChange={(categoryId) => dispatch({ type: "set", field: "selectedCategory", value: categoryId })}
+                      />
+                      <Button
+                        type="button" variant="ghost" size="sm" className="mt-1 h-auto px-0 py-1 text-xs"
+                        onClick={() => dispatch({ type: "set", field: "splits", value: [{ categoryId: selectedCategory ?? "", amount: "" }, { categoryId: "", amount: "" }] })}
+                      >
+                        {t("split_categories")}
+                      </Button>
+                    </div>
+                  ))}
 
                 </>
               )
@@ -292,7 +357,7 @@ export default function EditTransactionModal({
             <LoadingButton 
               onClick={addTransaction} 
               disabled={!canSave} 
-              loading={createTransaction.isPending} 
+              loading={createTransaction.isPending || updateTransaction.isPending} 
               className="flex-1 sm:flex-initial sm:min-w-28"
             >
               {tService("save")}

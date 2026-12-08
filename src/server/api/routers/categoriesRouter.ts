@@ -1,4 +1,5 @@
 import { authenticated, getUserData } from "../authenticate";
+import { transactionSplits } from "@/server/db/transactionSplit";
 import { Hono } from "hono";
 import { type AuthVariables } from "../authenticate";
 import { zValidator } from "@hono/zod-validator";
@@ -107,7 +108,9 @@ categoriesRouter.delete("/:id", authenticated, async (c) => {
     where: and(eq(transactions.categoryId, id), eq(transactions.userId, user.id)),
   });
 
-  if (categoryInUse) {
+  const inSplit = await db.query.transactionSplits.findFirst({ where: eq(transactionSplits.categoryId, id) });
+
+  if (categoryInUse || inSplit) {
     return c.json({ message: "This category has transactions, so it can't be deleted." }, 400);
   }
 

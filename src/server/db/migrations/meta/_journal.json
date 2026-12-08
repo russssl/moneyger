@@ -36,6 +36,13 @@
       "when": 1796686576773,
       "tag": "0004_first_vulture",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796717231591,
+      "tag": "0005_small_korath",
+      "breakpoints": true
     }
   ]
 }

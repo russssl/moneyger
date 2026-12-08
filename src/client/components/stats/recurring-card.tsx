@@ -28,7 +28,7 @@ export default function RecurringCard({ from, to, walletId }: { from?: Date; to?
       <CardHeader>
         <CardTitle className="text-base">{t("stats.recurring.title")}</CardTitle>
       </CardHeader>
-      <CardContent className="grid gap-8 lg:grid-cols-2">
+      <CardContent className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         <div>
           <p className="font-mono text-2xl font-medium">{money(data.monthly)}</p>
           <p className="mb-2 text-sm text-muted-foreground">{t("stats.recurring.a_month")}</p>
@@ -41,7 +41,7 @@ export default function RecurringCard({ from, to, walletId }: { from?: Date; to?
             ))}
           </ul>
         </div>
-        <div>
+        {data.months.length > 1 && <div>
           <div className="mb-3 flex gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5"><i className="h-2 w-2 bg-foreground" />{t("stats.recurring.repeating")}</span>
             <span className="flex items-center gap-1.5"><i className="h-2 w-2 bg-foreground/25" />{t("stats.recurring.other")}</span>
@@ -58,7 +58,7 @@ export default function RecurringCard({ from, to, walletId }: { from?: Date; to?
               </li>
             ))}
           </ul>
-        </div>
+        </div>}
       </CardContent>
     </Card>
   )

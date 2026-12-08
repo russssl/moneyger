@@ -9,12 +9,17 @@ import { type NewTransaction, transactions } from "@/server/db/transaction";
 import {  wallets } from "@/server/db/wallet";
 import { categories } from "@/server/db/category";
 import { transfers } from "@/server/db/transfer";
+import { transactionSplits } from "@/server/db/transactionSplit";
 import { convertExact } from "../services/rates";
 import { createTransaction } from "../services/createTransaction";
+import { saveSplits } from "../services/splits";
 import { HTTPException } from "hono/http-exception";
 import { incrementDigest, incrementDigestForTransfer, lockLedger } from "../services/digest";
 
 const transactionsRouter = new Hono<AuthVariables>();
+
+const amountSchema = z.number().positive("Amount must be positive").finite().multipleOf(0.01, "Use at most two decimals");
+const splitsSchema = z.array(z.object({ categoryId: z.string(), amount: amountSchema })).max(20);
 
 /** History of an archived wallet is read-only, otherwise it would no longer close at zero. */
 async function assertOpenWallets(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], transaction: { id: string; walletId: string }) {
@@ -75,6 +80,10 @@ transactionsRouter.get("/", authenticated, zValidator("query", z.object({
           type: true,
         },
       },
+      splits: {
+        columns: { categoryId: true, amount: true },
+        with: { category: { columns: { name: true, iconName: true } } },
+      },
       transfers: {
         columns: {
           id: true,
@@ -128,10 +137,11 @@ transactionsRouter.get("/:id", authenticated, zValidator("param", z.object({
 transactionsRouter.post("/", authenticated, zValidator("json", z.object({
   walletId: z.string(),
   toWalletId: z.string().optional(),
-  amount: z.number().positive("Amount must be positive").finite().multipleOf(0.01, "Use at most two decimals"),
+  amount: amountSchema,
   transaction_date: z.coerce.date().refine((d) => !isNaN(d.getTime()), { message: "Invalid date" }),
   description: z.string().max(255),
   categoryId: z.string().optional(),
+  splits: splitsSchema.optional(),
   type: z.enum(["income", "expense", "transfer"]),
 }).superRefine((data, ctx) => {
   if (data.type === "transfer" && !data.toWalletId) {
@@ -140,7 +150,7 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
   if (data.type !== "transfer" && data.toWalletId) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toWalletId"], message: "Destination wallet only for transfers" });
   }
-  if (data.type !== "transfer" && !data.categoryId) {
+  if (data.type !== "transfer" && !data.categoryId && !data.splits?.length) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["categoryId"], message: "Category required for income/expense" });
   }
   if (data.type === "transfer" && data.walletId === data.toWalletId) {
@@ -148,9 +158,9 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
   }
 })), async (c) => {
   const { user } = await getUserData(c);
-  const { walletId, toWalletId, amount, transaction_date, description, categoryId, type } = c.req.valid("json");
+  const { walletId, toWalletId, amount, transaction_date, description, categoryId, splits, type } = c.req.valid("json");
 
-  const input = { walletId, toWalletId, amount: String(amount), transaction_date, description, categoryId, type };
+  const input = { walletId, toWalletId, amount: String(amount), transaction_date, description, categoryId, splits, type };
   const transactionData = await db.transaction(async (tx) => {
     await lockLedger(tx, user.id);
     return createTransaction(tx, user, input);
@@ -161,15 +171,16 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
 transactionsRouter.post("/:id", authenticated, zValidator("param", z.object({
   id: z.string(),
 })), zValidator("json", z.object({
-  amount: z.number().positive("Amount must be positive").finite().multipleOf(0.01, "Use at most two decimals"),
+  amount: amountSchema,
   transaction_date: z.coerce.date().refine((d) => !isNaN(d.getTime()), { message: "Invalid date" }),
   description: z.string().max(255),
   categoryId: z.string().optional(),
+  splits: splitsSchema.optional(),
 })),
 async (c) => {
   const { user } = await getUserData(c);
   const { id } = c.req.valid("param");
-  const { amount, transaction_date, description, categoryId } = c.req.valid("json");
+  const { amount, transaction_date, description, categoryId, splits } = c.req.valid("json");
   
   const transactionData = await db.transaction(async (tx) => {
     await lockLedger(tx, user.id);
@@ -192,11 +203,21 @@ async (c) => {
       if (cat.type !== transaction.type) throw new HTTPException(400, { message: `Category type mismatch: expected ${transaction.type}` });
     }
     
+    // New parts replace the category; a single category replaces the parts
+    if (splits?.length) {
+      await saveSplits(tx, user.id, { ...transaction, amount: String(amount) }, splits);
+    } else if (categoryId || splits) {
+      await saveSplits(tx, user.id, transaction, []);
+    } else if (Number(transaction.amount) !== amount) {
+      const split = await tx.query.transactionSplits.findFirst({ where: eq(transactionSplits.transactionId, id) });
+      if (split) throw new HTTPException(400, { message: "Update the split along with the amount" });
+    }
+
     const updateValues: Partial<NewTransaction> = {
       amount: String(amount),
       transaction_date,
       description,
-      ...(categoryId !== undefined && { categoryId: categoryId || null }),
+      ...(splits?.length ? { categoryId: null } : categoryId !== undefined && { categoryId: categoryId || null }),
     };
     const updatedTransaction = await tx.update(transactions).set(updateValues).where(and(
       eq(transactions.id, id),

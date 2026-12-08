@@ -7,11 +7,12 @@ import LoadingButton from "@/client/components/common/loading-button"
 import { ErrorAlert } from "@/client/components/common/error-alert"
 import { checkStrength, getStrengthText, getStrengthColor } from "@/client/hooks/passwordUtil"
 import { useTranslation } from "react-i18next"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { useMutation } from "@/client/hooks/use-api"
 import { Button } from "@/client/components/ui/button"
 import PasskeySettingsModal from "./passkey-settings-modal"
-import { passkey as passkeyClient } from "@/client/hooks/use-session"
+import { changePassword, passkey as passkeyClient } from "@/client/hooks/use-session"
 
 interface PasswordSettingsProps {
   passwordExists?: boolean;
@@ -28,7 +29,8 @@ export default function PasswordSettings({ passwordExists, ...props }: PasswordS
   const [openPasskeySettingsModal, setOpenPasskeySettingsModal] = useState(false)
 
   const {mutateAsync: registerPasswordMutation, isPending: isRegisteringPassword} = useMutation<any, any>("/api/user/setPassword");
-  const {mutateAsync: updatePasswordMutation, isPending} = useMutation<any, any>("/api/user/updatePassword");
+  const [isPending, setPending] = useState(false)
+  const queryClient = useQueryClient()
 
   useEffect(() => {
     if (!newPassword) {
@@ -56,14 +58,20 @@ export default function PasswordSettings({ passwordExists, ...props }: PasswordS
   const savePassword = async () => {
     setError("")
     try {
-      if (passwordExists) await updatePasswordMutation({ oldPassword, newPassword })
-      else await registerPasswordMutation({ password: newPassword, confirmPassword })
+      if (passwordExists) {
+        setPending(true)
+        const { error: failed } = await changePassword({ currentPassword: oldPassword, newPassword, revokeOtherSessions: true })
+        if (failed) throw new Error(failed.message)
+        await queryClient.invalidateQueries({ queryKey: ["sessions"] })
+      } else await registerPasswordMutation({ password: newPassword, confirmPassword })
       setOldPassword("")
       setNewPassword("")
       setConfirmPassword("")
       toast.success(settingsT("password_updated_successfully"))
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : t("failed_to_register_password"))
+    } finally {
+      setPending(false)
     }
   }
 

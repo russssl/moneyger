@@ -1,3 +1,4 @@
+import { Headline } from "@/client/components/layout/headline"
 import { Link } from "@tanstack/react-router"
 import { ArrowRight, PiggyBank } from "lucide-react"
 import { useState } from "react"
@@ -31,14 +32,11 @@ function Total({ data }: { data: Savings }) {
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <p className="font-mono text-4xl font-medium tracking-tight">{money(data.totalBalance, currency)}</p>
-        <p className="text-sm text-muted-foreground">
-          {data.amountLeftToGoal > 0
-            ? t("savings_of_goal", { goal: money(goal, currency), left: money(data.amountLeftToGoal, currency) })
-            : t("all_goals_reached")}
-        </p>
-      </div>
+      <Headline label={t("saved_so_far")} value={money(data.totalBalance, currency)}>
+        {data.amountLeftToGoal > 0
+          ? t("savings_of_goal", { goal: money(goal, currency), left: money(data.amountLeftToGoal, currency) })
+          : t("all_goals_reached")}
+      </Headline>
       {goal > 0 && (
         <div className="flex h-3 w-full gap-px overflow-hidden bg-muted" role="img" aria-label={`${percent(data.totalBalance, goal)}% ${t("complete")}`}>
           {data.wallets.map((wallet) => (

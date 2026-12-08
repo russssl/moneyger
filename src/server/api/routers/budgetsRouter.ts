@@ -1,4 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
+import { partAmount, partCategory, splitsOf } from "../services/splits";
+import { transactionSplits } from "@/server/db/transactionSplit";
 import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -11,7 +13,7 @@ import { transactions } from "@/server/db/transaction";
 import { transactionRates } from "@/server/db/transactionRate";
 import { authenticated, type AuthVariables, getUserData } from "../authenticate";
 import { getTimeZone } from "../services/digest";
-import { getConverter, rateInto, savedAmount } from "../services/rates";
+import { getConverter, rateInto } from "../services/rates";
 import { localTime } from "../services/timezone";
 
 const budgetsRouter = new Hono<AuthVariables>();
@@ -31,20 +33,21 @@ budgetsRouter.get("/", authenticated, async (c) => {
   const spentMonth = sql<string>`to_char(${localTime(transactions.transaction_date, zone)}, 'YYYY-MM')`;
   const rows = await db
     .select({
-      categoryId: transactions.categoryId,
+      categoryId: partCategory,
       walletId: transactions.walletId,
       month: spentMonth,
-      amount: sql<string>`sum(${savedAmount})`,
+      amount: sql<string>`sum(${partAmount})`,
       count: sql<number>`count(*)::int`,
     })
     .from(transactions)
     .leftJoin(transactionRates, rateInto(currency))
+    .leftJoin(transactionSplits, splitsOf)
     .where(and(
       eq(transactions.userId, user.id),
       eq(transactions.type, "expense"),
       gte(transactions.transaction_date, since.toJSDate()),
     ))
-    .groupBy(transactions.categoryId, transactions.walletId, spentMonth);
+    .groupBy(partCategory, transactions.walletId, spentMonth);
 
   const [owned, expenseCategories, convert] = await Promise.all([
     db.select().from(budgets).where(eq(budgets.userId, user.id)),
@@ -104,16 +107,17 @@ budgetsRouter.get("/history", authenticated, zValidator("query", z.object({
 
   const spentMonth = sql<string>`to_char(${localTime(transactions.transaction_date, zone)}, 'YYYY-MM')`;
   const rows = await db
-    .select({ categoryId: transactions.categoryId, month: spentMonth, amount: sql<string>`sum(${savedAmount})` })
+    .select({ categoryId: partCategory, month: spentMonth, amount: sql<string>`sum(${partAmount})` })
     .from(transactions)
     .leftJoin(transactionRates, rateInto(currency))
+    .leftJoin(transactionSplits, splitsOf)
     .where(and(
       eq(transactions.userId, user.id),
       eq(transactions.type, "expense"),
       gte(transactions.transaction_date, first.toJSDate()),
       lte(transactions.transaction_date, last.endOf("month").toJSDate()),
     ))
-    .groupBy(transactions.categoryId, spentMonth);
+    .groupBy(partCategory, spentMonth);
   const spent = new Map(rows.map((r) => [`${r.categoryId}:${r.month}`, Number(r.amount)]));
   const convert = await getConverter(currency);
 

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Switch } from "@/client/components/ui/switch";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { ErrorAlert } from "@/client/components/common/error-alert";
@@ -56,6 +57,7 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
   const [twoFactorCode, setTwoFactorCode] = useState("");
   const [twoFactorLoading, setTwoFactorLoading] = useState(false);
   const [useBackupCode, setUseBackupCode] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(false);
   const [emailNotVerified, setEmailNotVerified] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
@@ -189,7 +191,7 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
     try {
       const res = await (authClient as unknown as {
         twoFactor: { verifyTotp: (opts: { code: string; trustDevice?: boolean }) => Promise<{ error?: { message?: string } }> };
-      }).twoFactor.verifyTotp({ code: twoFactorCode });
+      }).twoFactor.verifyTotp({ code: twoFactorCode, trustDevice });
       if (res.error) {
         setError(res.error.message || t("invalid_code_try_backup"));
         return;
@@ -212,8 +214,8 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
     setError("");
     try {
       const res = await (authClient as unknown as {
-        twoFactor: { verifyBackupCode: (opts: { code: string }) => Promise<{ error?: { message?: string } }> };
-      }).twoFactor.verifyBackupCode({ code: twoFactorCode });
+        twoFactor: { verifyBackupCode: (opts: { code: string; trustDevice?: boolean }) => Promise<{ error?: { message?: string } }> };
+      }).twoFactor.verifyBackupCode({ code: twoFactorCode, trustDevice });
       if (res.error) {
         setError(res.error.message || t("invalid_backup_code"));
         return;
@@ -316,6 +318,10 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
             </InputOTP>
           )}
         </div>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          {t("trust_device")}
+          <Switch checked={trustDevice} onCheckedChange={setTrustDevice} />
+        </label>
         {error && <ErrorAlert error={error} />}
         <LoadingButton
           loading={twoFactorLoading}

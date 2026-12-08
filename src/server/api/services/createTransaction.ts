@@ -7,6 +7,7 @@ import { type NewTransfer, transfers } from "@/server/db/transfer";
 import { wallets } from "@/server/db/wallet";
 import { incrementDigest, incrementDigestForTransfer } from "./digest";
 import { convertExact, saveRate } from "./rates";
+import { saveSplits, type Split } from "./splits";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -18,12 +19,14 @@ export type TransactionInput = {
   description: string;
   categoryId?: string | null;
   recurringId?: string;
+  splits?: Split[];
   type: "income" | "expense" | "transfer";
 };
 
 /** Records a transaction with its rate and summaries. The caller holds the user's ledger lock. */
 export async function createTransaction(tx: Tx, user: { id: string; currency?: string | null }, input: TransactionInput) {
   const { walletId, toWalletId, amount, transaction_date, description, categoryId, recurringId, type } = input;
+  const splits = input.splits ?? [];
 
   const wallet = await tx.query.wallets.findFirst({
     where: and(
@@ -36,13 +39,13 @@ export async function createTransaction(tx: Tx, user: { id: string; currency?: s
     throw new HTTPException(404, { message: "We couldn't find that wallet." });
   }
 
-  if (type !== "transfer" && categoryId) {
+  if (type !== "transfer" && categoryId && !splits.length) {
     const cat = await tx.query.categories.findFirst({
       where: and(eq(categories.id, categoryId), eq(categories.createdBy, user.id)),
     });
     if (!cat) throw new HTTPException(400, { message: "Invalid category" });
     if (cat.type !== type) throw new HTTPException(400, { message: `Category type mismatch: expected ${type}` });
-  } else if (type !== "transfer" && !categoryId) {
+  } else if (type !== "transfer" && !categoryId && !splits.length) {
     throw new HTTPException(400, { message: "Category required" });
   }
 
@@ -54,7 +57,7 @@ export async function createTransaction(tx: Tx, user: { id: string; currency?: s
     description,
     type,
     recurringId,
-    ...(categoryId ? { categoryId } : { categoryId: null }),
+    categoryId: splits.length ? null : categoryId || null,
   };
   const transaction = await tx.insert(transactions).values(transactionValues).returning().execute().then((res) => res[0]);
 
@@ -62,6 +65,8 @@ export async function createTransaction(tx: Tx, user: { id: string; currency?: s
     throw new HTTPException(500, { message: "We couldn't save your transaction. Please try again." });
   }
 
+
+  if (splits.length) await saveSplits(tx, user.id, transaction, splits);
 
   if (type !== "transfer") {
     await saveRate(tx, transaction.id, wallet.currency, user.currency ?? "USD");

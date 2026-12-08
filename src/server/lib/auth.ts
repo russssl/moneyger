@@ -1,4 +1,8 @@
 import { betterAuth } from "better-auth/minimal";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { eq } from "drizzle-orm";
+import { wallets } from "@/server/db/wallet";
+import { passwordProblem } from "./passwordRules";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import db from "@/server/db";
 import { sendResetPasswordEmail, sendVerificationEmail } from "@/server/api/services/emails";
@@ -61,7 +65,8 @@ export const auth = betterAuth({
     passkey({
       rpID: process.env.NODE_ENV === "production" ? new URL(env.PUBLIC_APP_URL || "http://localhost:3000").hostname : "localhost",
       rpName: "Moneyger",
-      origin: process.env.NODE_ENV === "production" ? new URL(env.PUBLIC_APP_URL || "http://localhost:3000").origin : "http://localhost:3000",
+      // In development the page is served by Vite, not by the API
+      origin: process.env.NODE_ENV === "production" ? new URL(env.PUBLIC_APP_URL || "http://localhost:3000").origin : ["http://localhost:3000", "http://localhost:5173"],
       authenticatorSelection: {
         authenticatorAttachment: "platform",
         residentKey: "preferred",
@@ -89,6 +94,14 @@ export const auth = betterAuth({
     // The address only changes once the link sent to the new one is opened
     changeEmail: {
       enabled: true,
+    },
+    // Needs the password, or a sign-in from the last day
+    deleteUser: {
+      enabled: true,
+      beforeDelete: async (user) => {
+        // wallet.userId doesn't cascade
+        await db.delete(wallets).where(eq(wallets.userId, user.id));
+      },
     },
     additionalFields: {
       timezone: {
@@ -121,6 +134,7 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: requiresEmailConfirmation,
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({user, url}) => {
       await sendResetPasswordEmail(
         user.email, 
@@ -128,6 +142,14 @@ export const auth = betterAuth({
         url
       );
     },
+  },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/change-password") return;
+      const { newPassword } = (ctx.body ?? {}) as { newPassword?: unknown };
+      const problem = passwordProblem(typeof newPassword === "string" ? newPassword : "");
+      if (problem) throw new APIError("BAD_REQUEST", { message: problem });
+    }),
   },
   socialProviders: {
     ...(env?.GITHUB_CLIENT_ID && env?.GITHUB_CLIENT_SECRET ? {
