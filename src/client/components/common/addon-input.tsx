@@ -2,8 +2,8 @@ import { Input } from "@/client/components/ui/input";
 import { useId } from "react";
 import { cn } from "@/client/lib/utils";
 
-export default function AddonInput({ value, setValue, addonText, type, placeholder, className }: 
-  { value: string | number, setValue: (value: string) => void, addonText?: string, className?: string, type?: string, placeholder?: string }) {
+export default function AddonInput({ value, setValue, addonText, type, placeholder, className, autoFocus }: 
+  { value: string | number, setValue: (value: string) => void, addonText?: string, className?: string, type?: string, placeholder?: string, autoFocus?: boolean }) {
   const id = useId();
   
   return (
@@ -15,6 +15,8 @@ export default function AddonInput({ value, setValue, addonText, type, placehold
           placeholder={placeholder}
           value={value === 0 ? "" : value}
           type={type}
+          autoFocus={autoFocus}
+          inputMode={type === "number" ? "decimal" : undefined}
           onChange={(e) => setValue(e.target.value === "" ? "" : e.target.value)}
         />
         {

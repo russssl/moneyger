@@ -303,9 +303,7 @@
     "transaction_description": "Here you can add a new transaction",
     "no_transactions_found": "No transactions found",
     "no_transactions_found_desc": "Start by adding your first transaction to track your spending and income.",
-    "confirm_delete_transaction": "Delete this transaction? This can't be undone.",
-    "removing_transaction": "Removing transaction...",
-    "transaction_removed_successfully": "Transaction removed successfully",
+    "transaction_removed_successfully": "Transaction deleted",
     "failed_to_remove_transaction": "Failed to remove transaction",
     "no_wallet_warning": "You don't have any wallets yet. Please create a new wallet first.",
     "same_wallet_warning": "You cannot transfer money to the same wallet",
@@ -427,7 +425,8 @@
     "add_part": "Add category",
     "left_to_assign": "{amount} left",
     "over_by": "{amount} too much",
-    "saved_so_far": "Saved so far"
+    "saved_so_far": "Saved so far",
+    "undo": "Undo"
   },
   "categories": {
     "categories": "Categories",

@@ -24,6 +24,8 @@ import { toast } from "sonner";
 
 type TransactionType = "income" | "expense" | "transfer";
 
+const LAST_WALLET = "moneyger:last-wallet";
+
 interface EditTransactionModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,7 +38,8 @@ interface EditTransactionModalProps {
 type State = {
   date?: Date;
   transactionType: TransactionType;
-  amount: number;
+  /** As typed, so "0.50" can be entered */
+  amount: string;
   description: string;
   selectedFirstWallet?: string;
   selectedSecondWallet?: string;
@@ -52,7 +55,7 @@ type Action =
 const initialState = (defaultTab: TransactionType): State => ({
   date: new Date(),
   transactionType: defaultTab,
-  amount: 0,
+  amount: "",
   description: "",
   selectedFirstWallet: undefined,
   selectedSecondWallet: undefined,
@@ -63,7 +66,7 @@ const initialState = (defaultTab: TransactionType): State => ({
 const stateOf = (transaction: TransactionWithCategory): State => ({
   date: new Date(transaction.transaction_date ?? Date.now()),
   transactionType: transaction.type as TransactionType,
-  amount: Number(transaction.amount),
+  amount: String(Number(transaction.amount)),
   description: transaction.description ?? "",
   selectedFirstWallet: transaction.walletId,
   selectedCategory: transaction.categoryId ?? undefined,
@@ -96,13 +99,13 @@ export default function EditTransactionModal({
   const {
     date,
     transactionType,
-    amount,
     description,
     selectedFirstWallet,
     selectedSecondWallet,
     selectedCategory,
     splits,
   } = state;
+  const amount = Number(state.amount);
 
   const { data: walletsData, isLoading: isLoadingWallets } = useFetch<WalletType[]>(open ? "/api/wallets" : null, { queryKey: ["wallets", "list"] });
   const createTransaction = useMutation<any, NewTransaction>("/api/transactions", "POST", {
@@ -132,6 +135,14 @@ export default function EditTransactionModal({
   useEffect(() => {
     dispatch({ type: "reset", payload: open && transaction ? stateOf(transaction) : initialState(defaultTab) });
   }, [open, defaultTab, transaction]);
+
+  // Most entries go to the same wallet as the one before
+  useEffect(() => {
+    if (!open || transaction || selectedFirstWallet || !walletsData?.length) return;
+    const last = localStorage.getItem(LAST_WALLET);
+    const wallet = walletsData.find((w) => w.id === last) ?? (walletsData.length === 1 ? walletsData[0] : undefined);
+    if (wallet) dispatch({ type: "set", field: "selectedFirstWallet", value: wallet.id });
+  }, [open, transaction, selectedFirstWallet, walletsData]);
 
   const addTransaction = () => {
     if (!selectedFirstWallet || !date) return;
@@ -167,6 +178,7 @@ export default function EditTransactionModal({
       },
       {
         onSuccess: (result) => {
+          localStorage.setItem(LAST_WALLET, selectedFirstWallet);
           onSave?.(result);
           onOpenChange(false);
         },
@@ -186,6 +198,13 @@ export default function EditTransactionModal({
       i: "income",
       t: "transfer",
     };
+
+    // Enter in a text field saves; on buttons and pickers it keeps its usual meaning
+    if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") {
+      event.preventDefault();
+      if (canSave && !createTransaction.isPending && !updateTransaction.isPending) addTransaction();
+      return;
+    }
 
     const pressedKey = event.key.toLowerCase();
     // Only trigger if the event target is not an input, textarea, or contenteditable element
@@ -253,8 +272,9 @@ export default function EditTransactionModal({
                     <div className="min-w-0">
                       <Label>{tGeneral("amount")}</Label>
                       <AddonInput
-                        value={amount}
-                        setValue={(value) => dispatch({ type: "set", field: "amount", value: Number(value) })}
+                        value={state.amount}
+                        setValue={(value) => dispatch({ type: "set", field: "amount", value })}
+                        autoFocus={!editing}
                         addonText={currencyData?.symbol}
                         type="number"
                         placeholder={tGeneral("enter_amount")}

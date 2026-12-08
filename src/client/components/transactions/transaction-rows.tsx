@@ -3,11 +3,10 @@ import { DateTime } from "luxon"
 import { useState } from "react"
 import EditTransactionModal from "@/client/components/transactions/edit-transaction-modal"
 import RecurringForm, { type RecurringDraft } from "@/client/components/recurring/recurring-form"
-import { toast } from "sonner"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/client/components/ui/button"
 import { Icon } from "@/client/components/ui/icon-picker"
-import { useMutation } from "@/client/hooks/use-api"
+import { useDeleteWithUndo } from "./delete-with-undo"
 import { useWalletColors } from "@/client/hooks/use-wallet-colors"
 import { cn } from "@/client/lib/utils"
 import { type TransactionWithCategory } from "@/server/db/transaction"
@@ -15,35 +14,12 @@ import { type TransactionWithCategory } from "@/server/db/transaction"
 const money = (amount: string, currency: string | null) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: currency ?? "USD" }).format(Math.abs(Number(amount)))
 
-function useDeleteTransaction() {
-  const { t } = useTranslation("finances")
-  const mutation = useMutation<{ id: string }, unknown>(
-    (data) => `/api/transactions/${data.id}`,
-    "DELETE",
-    { invalidates: [["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]] },
-  )
-
-  const remove = async (id: string) => {
-    if (mutation.isPending || !window.confirm(t("confirm_delete_transaction"))) return
-    const toastId = toast.loading(t("removing_transaction"))
-    try {
-      await mutation.mutateAsync({ id })
-      toast.success(t("transaction_removed_successfully"), { id: toastId })
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("failed_to_remove_transaction"), { id: toastId })
-    }
-  }
-
-  return { remove, isDeleting: mutation.isPending }
-}
-
-function Row({ transaction, showDate, onEdit, onDelete, onRepeat, isDeleting }: {
+function Row({ transaction, showDate, onEdit, onDelete, onRepeat }: {
   onEdit: (transaction: TransactionWithCategory) => void
   onRepeat: (transaction: TransactionWithCategory) => void
   transaction: TransactionWithCategory
   showDate: boolean
   onDelete: (id: string) => void
-  isDeleting: boolean
 }) {
   const { t } = useTranslation("general")
   const { t: tRecurring } = useTranslation("recurring")
@@ -91,7 +67,6 @@ function Row({ transaction, showDate, onEdit, onDelete, onRepeat, isDeleting }: 
         size="icon"
         className="h-8 w-8 shrink-0 text-muted-foreground hover:text-negative focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
         aria-label={t("delete")}
-        disabled={isDeleting}
         onClick={() => onDelete(transaction.id)}
       >
         <Trash2 className="h-4 w-4" />
@@ -101,8 +76,9 @@ function Row({ transaction, showDate, onEdit, onDelete, onRepeat, isDeleting }: 
 }
 
 /** Transactions as a list, optionally under a heading per day. */
-export function TransactionRows({ transactions, groupByDay = false }: { transactions: TransactionWithCategory[]; groupByDay?: boolean }) {
-  const { remove, isDeleting } = useDeleteTransaction()
+export function TransactionRows({ transactions: all, groupByDay = false }: { transactions: TransactionWithCategory[]; groupByDay?: boolean }) {
+  const { remove, hidden } = useDeleteWithUndo()
+  const transactions = all.filter((transaction) => !hidden.has(transaction.id))
   const [repeating, setRepeating] = useState<RecurringDraft>()
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<TransactionWithCategory>()
@@ -122,7 +98,7 @@ export function TransactionRows({ transactions, groupByDay = false }: { transact
   const rows = (items: TransactionWithCategory[]) => (
     <ul className="divide-y divide-border/60">
       {items.map((transaction) => (
-        <Row key={transaction.id} transaction={transaction} showDate={!groupByDay} onEdit={setEditing} onDelete={(id) => void remove(id)} onRepeat={repeat} isDeleting={isDeleting} />
+        <Row key={transaction.id} transaction={transaction} showDate={!groupByDay} onEdit={setEditing} onDelete={remove} onRepeat={repeat} />
       ))}
     </ul>
   )
