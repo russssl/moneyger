@@ -13,8 +13,11 @@ import { getNetWorthForMonth } from "../services/spendingsService";
 import { calculateWalletTrends } from "../services/wallets";
 import * as Analytics from "../services/analyticsService";
 import { getMonthlyWalletValues, getTimeZone } from "../services/digest";
-import { wallClock } from "../services/timezone";
-import { rateInto, savedAmount } from "../services/rates";
+import { localTime, wallClock } from "../services/timezone";
+import { getConverter, rateInto, savedAmount } from "../services/rates";
+import { isScheduled, type Rule } from "../services/forecast";
+import { recurring } from "@/server/db/recurring";
+import { isNull } from "drizzle-orm";
 import { transactionRates } from "@/server/db/transactionRate";
 
 const statsRouter = new Hono<AuthVariables>();
@@ -374,6 +377,71 @@ statsRouter.get(
         walletId,
       ),
     );
+  },
+);
+
+// Recurring expenses as a monthly figure, and their share of past spending
+statsRouter.get(
+  "/recurring",
+  authenticated,
+  zValidator("query", z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional(), walletId: z.string().optional() })),
+  async (c) => {
+    const { user } = await getUserData(c);
+    const { from, to, walletId } = c.req.valid("query");
+    const currency = user.currency ?? "USD";
+    const zone = await getTimeZone(user.id);
+
+    const [found, past, convert] = await Promise.all([
+      db.select({ rule: recurring, currency: wallets.currency })
+        .from(recurring)
+        .innerJoin(wallets, eq(recurring.walletId, wallets.id))
+        .where(and(
+          eq(recurring.userId, user.id),
+          eq(recurring.type, "expense"),
+          isNull(wallets.archivedAt),
+          walletId ? eq(recurring.walletId, walletId) : undefined,
+        )),
+      db.select({
+        walletId: transactions.walletId,
+        categoryId: transactions.categoryId,
+        date: sql<string>`to_char(${localTime(transactions.transaction_date, zone)}, 'YYYY-MM-DD')`,
+        amount: transactions.amount,
+        converted: sql<string | null>`${savedAmount}`,
+        recurringId: transactions.recurringId,
+      })
+        .from(transactions)
+        .leftJoin(transactionRates, rateInto(currency))
+        .where(and(
+          eq(transactions.userId, user.id),
+          eq(transactions.type, "expense"),
+          gte(transactions.transaction_date, from ?? new Date(Date.now() - 180 * 24 * 60 * 60 * 1000)),
+          lte(transactions.transaction_date, to ?? new Date()),
+          walletId ? eq(transactions.walletId, walletId) : undefined,
+        )),
+      getConverter(currency),
+    ]);
+
+    const rules: Rule[] = found.map(({ rule }) => ({ ...rule, amount: Number(rule.amount), received: Number(rule.amount) }));
+    const perMonth = { weekly: 52 / 12, monthly: 1, yearly: 1 / 12 };
+    const items = found
+      .map(({ rule, currency: from }) => ({ id: rule.id, name: rule.description, monthly: convert(Number(rule.amount) * perMonth[rule.frequency], from) }))
+      .sort((a, b) => b.monthly - a.monthly);
+
+    const months = new Map<string, { recurring: number; other: number }>();
+    for (const p of past) {
+      const month = p.date.slice(0, 7);
+      const total = months.get(month) ?? { recurring: 0, other: 0 };
+      const repeats = isScheduled({ ...p, amount: Number(p.amount), recurring: p.recurringId !== null }, rules);
+      total[repeats ? "recurring" : "other"] += Number(p.converted ?? 0);
+      months.set(month, total);
+    }
+
+    return c.json({
+      currency,
+      monthly: items.reduce((sum, item) => sum + item.monthly, 0),
+      items,
+      months: [...months].sort(([a], [b]) => a.localeCompare(b)).map(([month, total]) => ({ month, ...total })),
+    });
   },
 );
 

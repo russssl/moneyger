@@ -2,9 +2,11 @@ import { DateTime } from "luxon"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
+import DatePicker from "@/client/components/common/date-picker"
 import LoadingButton from "@/client/components/common/loading-button"
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/client/components/common/modal"
 import CategorySelect from "@/client/components/transactions/category-select"
+import WalletSelect from "@/client/components/wallets/wallet-select"
 import { Button } from "@/client/components/ui/button"
 import { Input } from "@/client/components/ui/input"
 import { Label } from "@/client/components/ui/label"
@@ -75,7 +77,6 @@ export default function RecurringForm({ open, onOpenChange, draft }: {
   const isTransfer = form.type === "transfer"
   const valid = form.walletId && Number(form.amount) > 0 && form.description.trim() && form.startDate &&
     (isTransfer ? form.toWalletId && form.toWalletId !== form.walletId : form.categoryId)
-  const walletOptions = (wallets ?? []).map((w) => ({ value: w.id, label: `${w.name} · ${w.currency}` }))
 
   const save = async () => {
     try {
@@ -111,9 +112,9 @@ export default function RecurringForm({ open, onOpenChange, draft }: {
             <Label htmlFor="recurring-amount">{tGeneral("amount")}</Label>
             <Input id="recurring-amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={form.amount} onChange={(e) => set({ amount: e.target.value })} />
           </div>
-          <Choice label={isTransfer ? tGeneral("from_wallet") : tGeneral("wallet")} value={form.walletId} onChange={(walletId) => set({ walletId })} options={walletOptions} />
+          <WalletSelect label={isTransfer ? tGeneral("from_wallet") : tGeneral("wallet")} wallets={wallets ?? []} value={form.walletId} onSelect={(walletId) => set({ walletId })} />
           {isTransfer ? (
-            <Choice label={tGeneral("to_wallet")} value={form.toWalletId} onChange={(toWalletId) => set({ toWalletId })} options={walletOptions.filter((w) => w.value !== form.walletId)} />
+            <WalletSelect label={tGeneral("to_wallet")} wallets={(wallets ?? []).filter((w) => w.id !== form.walletId)} value={form.toWalletId} onSelect={(toWalletId) => set({ toWalletId })} />
           ) : (
             <CategorySelect transactionType={form.type as "income" | "expense"} selectedCategory={form.categoryId} onCategoryChange={(categoryId) => set({ categoryId })} />
           )}
@@ -125,8 +126,11 @@ export default function RecurringForm({ open, onOpenChange, draft }: {
               options={(["weekly", "monthly", "yearly"] as const).map((f) => ({ value: f, label: t(f) }))}
             />
             <div className="space-y-1.5">
-              <Label htmlFor="recurring-start">{t("first_date")}</Label>
-              <Input id="recurring-start" type="date" value={form.startDate} onChange={(e) => set({ startDate: e.target.value })} />
+              <Label>{t("first_date")}</Label>
+              <DatePicker
+                value={DateTime.fromISO(form.startDate).toJSDate()}
+                onChange={(picked) => picked && set({ startDate: DateTime.fromJSDate(picked).toISODate()! })}
+              />
             </div>
           </div>
           <div className="flex items-center justify-between gap-4 rounded-lg border p-3">

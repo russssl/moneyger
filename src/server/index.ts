@@ -13,6 +13,7 @@ import savingsRouter from "@/server/api/routers/savingsRouter"
 import digestRouter from "@/server/api/routers/digestRouter"
 import recurringRouter from "@/server/api/routers/recurringRouter"
 import budgetsRouter from "@/server/api/routers/budgetsRouter"
+import forecastRouter from "@/server/api/routers/forecastRouter"
 import { postDueEveryHour } from "@/server/api/services/recurring"
 import { HTTPException } from "hono/http-exception"
 import { rateLimit, createRateLimiter, RATE_LIMITS } from "@/server/api/middleware/rateLimit"
@@ -178,6 +179,7 @@ app.use("/api/categories/*", createRateLimiter("authenticated"))
 app.use("/api/digests/*", createRateLimiter("authenticated"))
 app.use("/api/recurring/*", createRateLimiter("authenticated"))
 app.use("/api/budgets/*", createRateLimiter("authenticated"))
+app.use("/api/forecast/*", createRateLimiter("authenticated"))
 
 // Mount API routes
 app.route("/api/stats", statsRouter)
@@ -189,6 +191,7 @@ app.route("/api/categories", categoriesRouter)
 app.route("/api/digests", digestRouter)
 app.route("/api/recurring", recurringRouter)
 app.route("/api/budgets", budgetsRouter)
+app.route("/api/forecast", forecastRouter)
 
 // Serve static assets in production
 const distDir = join(process.cwd(), "dist")

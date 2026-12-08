@@ -1,0 +1,2 @@
+ALTER TABLE "transaction" ADD COLUMN "recurring_id" varchar(255);--> statement-breakpoint
+ALTER TABLE "transaction" ADD CONSTRAINT "transaction_recurring_id_recurring_id_fk" FOREIGN KEY ("recurring_id") REFERENCES "public"."recurring"("id") ON DELETE set null ON UPDATE no action;

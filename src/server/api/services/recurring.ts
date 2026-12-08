@@ -28,6 +28,7 @@ async function advance(tx: Tx, rule: Recurring) {
 async function post(tx: Tx, owner: Owner, rule: Recurring, amount = rule.amount) {
   await createTransaction(tx, owner, {
     ...rule,
+    recurringId: rule.id,
     amount,
     // Midday keeps the transaction on its day if the user later changes time zone
     transaction_date: DateTime.fromISO(rule.nextDate, { zone: owner.timezone }).set({ hour: 12 }).toJSDate(),

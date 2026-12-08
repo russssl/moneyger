@@ -16,7 +16,8 @@
     "statistics": "Statistics",
     "stats": "Statistics",
     "recurring": "Recurring",
-    "budgets": "Budgets"
+    "budgets": "Budgets",
+    "timeline": "Timeline"
   },
   "service": {
     "save": "Save",
@@ -518,7 +519,6 @@
         "transactions_in_range": "{count} transactions in range",
         "peak_hour": "Peak hour: {hour}:00",
         "by_weekday": "By weekday",
-        "weekday_desc": "0 = Sun • 6 = Sat",
         "weekday_vs_weekend": "Weekday vs Weekend",
         "weekday": "Weekday",
         "weekend": "Weekend",
@@ -585,6 +585,12 @@
         "periods": "Number of time periods shown in the chart (e.g., 6 months = 6 points).",
         "global_snapshot": "Key numbers for the selected dates: current wealth, total earned and spent, and how much you saved.",
         "wallets": "Summary of all your wallets and how often you use each one."
+      },
+      "recurring": {
+        "title": "Recurring payments",
+        "a_month": "committed each month",
+        "repeating": "Recurring",
+        "other": "Everything else"
       }
     },
     "flow": {
@@ -806,5 +812,38 @@
     "history": "Budgets by month",
     "history_note": "Each month against your current limits. Red means over.",
     "kept": "Kept {kept} of {total} months"
+  },
+  "timeline": {
+    "title": "Timeline",
+    "months": "{count} mo",
+    "safe_until": "free to spend until {date}",
+    "safe_breakdown": "{available} available · {committed} bills · {usual} everyday",
+    "little_history": "Showing bills only until there are 8 weeks of history.",
+    "what_if": "What if",
+    "direction": "Money in or out",
+    "i_spend": "I spend",
+    "i_receive": "I receive",
+    "label_placeholder": "Name (optional)",
+    "amount": "Amount",
+    "wallet": "Wallet",
+    "date": "Date",
+    "remove": "Remove",
+    "runs_out": "Runs out around {date}",
+    "some_risk": "{risk}% chance of running out",
+    "no_wallets": "Add a wallet to see its timeline.",
+    "failed": "Couldn't build the forecast. Try again.",
+    "no_income": "No salary added yet.",
+    "add_recurring": "Add your salary",
+    "was_predicted": "We said {amount} a month earlier",
+    "several": "{count} what-ifs",
+    "without": "Without: {amount}",
+    "add": "Add",
+    "usually_off": "Predictions are usually off by about {amount}",
+    "past_months": "How close were we?",
+    "past_months_note": "What all your wallets were predicted to hold a month ahead, and what they held.",
+    "said_had": "Said {said}, had {had}",
+    "more": "{amount} more than said",
+    "less": "{amount} less than said",
+    "exact": "Spot on"
   }
 }

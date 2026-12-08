@@ -11,7 +11,7 @@ import AddonInput from "@/client/components/common/addon-input";
 import TransactionTypeSelect from "./transaction-type-select";
 import { useTranslation } from "react-i18next";
 import { useFetch, useMutation } from "@/client/hooks/use-api";
-import CurrencySelect from "@/client/components/wallets/wallet-select";
+import WalletSelect from "@/client/components/wallets/wallet-select";
 import { type Wallet as WalletType } from "@/server/db/wallet";
 import { type NewTransaction } from "@/server/db/transaction";
 import LoadingButton from "@/client/components/common/loading-button";
@@ -224,9 +224,9 @@ export default function EditTransactionModal({
                       />
                     </div>
                   </div>
-                  <CurrencySelect
+                  <WalletSelect
                     wallets={wallets}
-                    selectedCurrency={fromCurrencyCode}
+                    value={selectedFirstWallet ?? ""}
                     label={transactionType === "transfer" ? tGeneral("from_wallet") : tGeneral("wallet")}
                     onSelect={(value) => dispatch({ type: "set", field: "selectedFirstWallet", value })}
                   />
@@ -249,9 +249,9 @@ export default function EditTransactionModal({
                   )}
 
                   {transactionType === "transfer" && (
-                    <CurrencySelect
+                    <WalletSelect
                       wallets={wallets}
-                      selectedCurrency={toCurrencyCode}
+                      value={selectedSecondWallet ?? ""}
                       label={tGeneral("to_wallet")}
                       onSelect={(value) => dispatch({ type: "set", field: "selectedSecondWallet", value })}
                     />

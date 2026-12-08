@@ -1,5 +1,6 @@
 import { calendarDate } from "@/client/lib/utils"
 /* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any */
+import WalletSelect from "@/client/components/wallets/wallet-select"
 import { createFileRoute, Navigate } from "@tanstack/react-router"
 import { useAuth } from "@/client/hooks/use-auth"
 import { AppLayout } from "@/client/components/app-layout"
@@ -11,7 +12,6 @@ import { useState, useMemo } from "react"
 import { DateTime } from "luxon"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/client/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/client/components/ui/tabs"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/client/components/ui/select"
 import { Button } from "@/client/components/ui/button"
 import { Badge } from "@/client/components/ui/badge"
 import { Separator } from "@/client/components/ui/separator"
@@ -23,6 +23,7 @@ import { RotateCcw, TrendingUp, PiggyBank, Target, Activity, Shield, LayoutDashb
 import { DateRangePicker } from "@/client/components/ui/date-range-picker"
 import BudgetHistory from "@/client/components/budgets/budget-history"
 import BudgetsCard from "@/client/components/budgets/budgets-card"
+import RecurringCard from "@/client/components/stats/recurring-card"
 import FlowChart from "@/client/components/stats/flow-chart"
 import NetWorthChart from "@/client/components/stats/net-worth-chart"
 import IncomeExpenseChart from "@/client/components/stats/income-expense-chart"
@@ -131,16 +132,8 @@ function StatsPage() {
                   </button>
                 ))}
               </div>
-              <div className="lg:w-56 [&>button]:w-full">
-                <Select value={walletId} onValueChange={setWalletId}>
-                  <SelectTrigger className="h-9 bg-background"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{tGeneral("all_wallets")}</SelectItem>
-                    {wallets?.map((w) => (
-                      <SelectItem key={w.id} value={w.id}>{w.name} <span className="text-muted-foreground">· {w.currency}</span></SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <div className="lg:w-56">
+                <WalletSelect allLabel={tGeneral("all_wallets")} wallets={wallets ?? []} value={walletId} onSelect={setWalletId} />
               </div>
               <div className="lg:w-80">
                 <DateRangePicker
@@ -447,6 +440,7 @@ function SpendingTab({ period: _period, walletId, fromDate, toDate }: { period: 
   return (
     <div className="space-y-4 md:space-y-6">
       {walletId === "all" && <BudgetHistory from={fromDate ?? undefined} to={toDate ?? undefined} />}
+      <RecurringCard from={fromDate ?? undefined} to={toDate ?? undefined} walletId={walletId === "all" ? undefined : walletId} />
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6">
         <div className="lg:col-span-6"><SpendingCategoryChart startDate={fromDate} endDate={toDate} walletId={walletId === "all" ? null : walletId} /></div>
         <Card className="lg:col-span-6">
@@ -823,7 +817,7 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
           <CardContent>
             {!behavioral ? <Skeleton className="h-56 w-full" /> : (
               <ChartContainer config={{ total: { label: "Total", color: "hsl(var(--chart-1))" } }} className="h-56 w-full">
-                <BarChart data={behavioral.byHour.map((b: any) => ({ hour: `${b.hour}h`, total: Number(b.total) }))}>
+                <BarChart data={behavioral.byHour.map((b: any) => ({ hour: `${String(b.hour).padStart(2, "0")}:00`, total: Number(b.total) }))}>
                   <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
                   <XAxis dataKey="hour" tickLine={false} axisLine={false} fontSize={10} interval={2} />
                   <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => new Intl.NumberFormat(undefined, { notation: "compact" }).format(v as number)} />
@@ -836,7 +830,7 @@ function InsightsTab({ walletId, fromDate, toDate }: { period: string; walletId:
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.by_weekday")}</CardTitle><CardDescription>{t("stats.insights.weekday_desc")}</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2">{t("stats.insights.by_weekday")}</CardTitle></CardHeader>
           <CardContent>
             {!behavioral ? <Skeleton className="h-56 w-full" /> : (
               <ChartContainer config={{ total: { label: "Total", color: "hsl(var(--chart-2))" } }} className="h-56 w-full">

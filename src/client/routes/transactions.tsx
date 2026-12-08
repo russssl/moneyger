@@ -1,4 +1,5 @@
 
+import WalletSelect from "@/client/components/wallets/wallet-select";
 import { useCallback } from "react"
 import { createFileRoute, useNavigate, useLocation } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
@@ -108,18 +109,13 @@ function TransactionsPage() {
           <div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="min-w-0">
-                <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("wallet")}</label>
-                <Select value={walletId || "all"} onValueChange={(v) => updateParams({ walletId: v === "all" ? undefined : v })}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder={tGeneral("all_wallets")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{tGeneral("all_wallets")}</SelectItem>
-                    {walletOptions.map((wallet) => (
-                      <SelectItem key={wallet.id} value={wallet.id}>{wallet.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <WalletSelect
+                  label={tGeneral("wallet")}
+                  allLabel={tGeneral("all_wallets")}
+                  wallets={walletOptions}
+                  value={walletId || "all"}
+                  onSelect={(v) => updateParams({ walletId: v === "all" ? undefined : v })}
+                />
               </div>
               <div className="min-w-0">
                 <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("date")}</label>

@@ -17,9 +17,11 @@ interface DatePickerProps {
   label?: string;
   closeOnSelect?: boolean;
   placeholder?: string;
+  /** Days before this can't be picked, and the today/yesterday shortcuts are hidden */
+  minDate?: Date;
 }
 
-export default function DatePicker({ value, onChange, closeOnSelect = true, placeholder }: DatePickerProps) {
+export default function DatePicker({ value, onChange, closeOnSelect = true, placeholder, minDate }: DatePickerProps) {
   const [open, setOpen] = useState<boolean>(false)
 
   /**
@@ -69,56 +71,60 @@ export default function DatePicker({ value, onChange, closeOnSelect = true, plac
             }
           }}
         >
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            className="px-2 pt-2 pb-1"
-          >
-            <div className="flex gap-1">
-              <Button
-                variant={isPresetSelected(value, "today") ? "default" : "secondary"}
-                size="sm"
-                className="rounded-md px-2.5 py-1.5 h-8 text-xs font-medium"
-                onClick={() => {
-                  onChange?.(new Date());
-                  if (closeOnSelect) setOpen(false);
-                }}
-              >
-                Today
-              </Button>
-              <Button
-                variant={isPresetSelected(value, "yesterday") ? "default" : "secondary"}
-                size="sm"
-                className="rounded-md px-2.5 py-1.5 h-8 text-xs font-medium"
-                onClick={() => {
-                  const yesterday = new Date();
-                  yesterday.setDate(yesterday.getDate() - 1);
-                  onChange?.(yesterday);
-                  if (closeOnSelect) setOpen(false);
-                }}
-              >
-                Yesterday
-              </Button>
-              <Button
-                variant={isPresetSelected(value, "tomorrow") ? "default" : "secondary"}
-                size="sm"
-                className="rounded-md px-2.5 py-1.5 h-8 text-xs font-medium"
-                onClick={() => {
-                  const tomorrow = new Date();
-                  tomorrow.setDate(tomorrow.getDate() + 1);
-                  onChange?.(tomorrow);
-                  if (closeOnSelect) setOpen(false);
-                }}
-              >
-                Tomorrow
-              </Button>
+          {!minDate && (
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              className="px-2 pt-2 pb-1"
+            >
+              <div className="flex gap-1">
+                <Button
+                  variant={isPresetSelected(value, "today") ? "default" : "secondary"}
+                  size="sm"
+                  className="rounded-md px-2.5 py-1.5 h-8 text-xs font-medium"
+                  onClick={() => {
+                    onChange?.(new Date());
+                    if (closeOnSelect) setOpen(false);
+                  }}
+                >
+                  Today
+                </Button>
+                <Button
+                  variant={isPresetSelected(value, "yesterday") ? "default" : "secondary"}
+                  size="sm"
+                  className="rounded-md px-2.5 py-1.5 h-8 text-xs font-medium"
+                  onClick={() => {
+                    const yesterday = new Date();
+                    yesterday.setDate(yesterday.getDate() - 1);
+                    onChange?.(yesterday);
+                    if (closeOnSelect) setOpen(false);
+                  }}
+                >
+                  Yesterday
+                </Button>
+                <Button
+                  variant={isPresetSelected(value, "tomorrow") ? "default" : "secondary"}
+                  size="sm"
+                  className="rounded-md px-2.5 py-1.5 h-8 text-xs font-medium"
+                  onClick={() => {
+                    const tomorrow = new Date();
+                    tomorrow.setDate(tomorrow.getDate() + 1);
+                    onChange?.(tomorrow);
+                    if (closeOnSelect) setOpen(false);
+                  }}
+                >
+                  Tomorrow
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
           <Calendar
-            className="pt-0"
+            className={minDate ? undefined : "pt-0"}
             mode="single"
             selected={value}
+            defaultMonth={value}
+            disabled={minDate ? { before: minDate } : undefined}
             onSelect={(date) => {
               onChange?.(date)
               if (closeOnSelect) {

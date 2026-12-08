@@ -17,12 +17,13 @@ export type TransactionInput = {
   transaction_date: Date;
   description: string;
   categoryId?: string | null;
+  recurringId?: string;
   type: "income" | "expense" | "transfer";
 };
 
 /** Records a transaction with its rate and summaries. The caller holds the user's ledger lock. */
 export async function createTransaction(tx: Tx, user: { id: string; currency?: string | null }, input: TransactionInput) {
-  const { walletId, toWalletId, amount, transaction_date, description, categoryId, type } = input;
+  const { walletId, toWalletId, amount, transaction_date, description, categoryId, recurringId, type } = input;
 
   const wallet = await tx.query.wallets.findFirst({
     where: and(
@@ -52,6 +53,7 @@ export async function createTransaction(tx: Tx, user: { id: string; currency?: s
     transaction_date,
     description,
     type,
+    recurringId,
     ...(categoryId ? { categoryId } : { categoryId: null }),
   };
   const transaction = await tx.insert(transactions).values(transactionValues).returning().execute().then((res) => res[0]);

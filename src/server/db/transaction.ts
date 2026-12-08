@@ -10,6 +10,7 @@ import { wallets } from "./wallet";
 import { relations } from "drizzle-orm";
 import { categories } from "./category";
 import { transfers } from "./transfer";
+import { recurring } from "./recurring";
 
 export const transactions = pgTable("transaction", {
   id: varchar("id", { length: 255 })
@@ -27,6 +28,8 @@ export const transactions = pgTable("transaction", {
   description: varchar("description", { length: 255 }),
   categoryId: varchar("category_id", { length: 255 })
     .references(() => categories.id, { onDelete: "set null", onUpdate: "cascade" }),
+  // Set when a recurring item created this, so the forecast doesn't count it twice
+  recurringId: varchar("recurring_id", { length: 255 }).references(() => recurring.id, { onDelete: "set null" }),
   type: varchar("type", { length: 255 }), // should be one of the following: "income", "expense", "transfer", "adjustment"
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

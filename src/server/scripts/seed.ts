@@ -7,7 +7,7 @@ import { DateTime } from "luxon";
 import { auth } from "@/server/lib/auth";
 import { rebuildDigests } from "../api/services/digest";
 import db from "../db";
-import { categories, transactions, transfers, user, wallets } from "../db/schema";
+import { categories, recurring, transactions, transfers, user, wallets } from "../db/schema";
 
 const EMAIL = "demo@demo.com";
 const PASSWORD = "Tr0ub4dor&3-Correct-Horse-Battery-Staple";
@@ -264,6 +264,24 @@ async function createDemoAccount(userId: string) {
   await db.insert(transactions).values(rows);
   await db.insert(transfers).values(moves);
   await db.update(user).set({ payday: PAYDAY }).where(eq(user.id, userId));
+
+  // What repeats from here on, so the timeline has something to look forward to
+  const nextOn = (day: number) => {
+    const thisMonth = now.set({ day });
+    return (thisMonth > now ? thisMonth : thisMonth.plus({ months: 1 })).toISODate();
+  };
+  const rule = (type: "income" | "expense" | "transfer", description: string, amount: number, day: number, category?: string, toWalletId?: string) => ({
+    userId, walletId: checking!.id, type, description, amount: money(amount), frequency: "monthly" as const,
+    startDate: nextOn(day), nextDate: nextOn(day), autoPost: false, toWalletId,
+    categoryId: category ? categoryIds.get(category) : undefined,
+  });
+  await db.insert(recurring).values([
+    rule("income", "Salary", 3300, PAYDAY, "Salary"),
+    rule("expense", "Rent", 1350, 3, "Housing"),
+    rule("expense", "Spotify", 11.99, 5, "Subscriptions"),
+    rule("expense", "Netflix", 15.49, 12, "Subscriptions"),
+    rule("transfer", "Savings", 250, 2, undefined, savings!.id),
+  ]);
   console.log(`Created ${rows.length} transactions over ${DEMO_MONTHS} months`);
 }
 

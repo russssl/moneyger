@@ -29,6 +29,13 @@
       "when": 1796681901019,
       "tag": "0003_smart_red_ghost",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796686576773,
+      "tag": "0004_first_vulture",
+      "breakpoints": true
     }
   ]
 }
