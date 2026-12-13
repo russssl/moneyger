@@ -10,6 +10,15 @@ import { authenticated, type AuthVariables, getUserData } from "../authenticate"
 
 const wishlistRouter = new Hono<AuthVariables>();
 
+const isWebLink = (value: string) => {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && !!url.hostname;
+  } catch {
+    return false;
+  }
+};
+
 const fields = z.object({
   name: z.string().trim().min(1).max(100),
   price: z.number().positive("Price must be positive").finite().multipleOf(0.01, "Use at most two decimals").max(1_000_000_000),
@@ -18,7 +27,7 @@ const fields = z.object({
   // Only web links, since it's shown as one
   priority: z.number().int().min(0).max(2),
   targetDate: z.string().date().nullable(),
-  url: z.string().trim().max(500).refine((v) => v === "" || /^https?:\/\//i.test(v), "Use a link starting with http").nullable(),
+  url: z.string().trim().max(500).refine((v) => v === "" || isWebLink(v), "Use a full link starting with http").nullable(),
 });
 
 async function checkWallet(userId: string, walletId: string | null) {
@@ -32,9 +41,10 @@ wishlistRouter.get("/", authenticated, async (c) => {
   return c.json(await db.select().from(wishlist).where(eq(wishlist.userId, user.id)).orderBy(asc(wishlist.createdAt)));
 });
 
-wishlistRouter.post("/", authenticated, zValidator("json", fields.extend({ createdAt: z.string().datetime().optional() })), async (c) => {
+// createdAt and boughtAt let an undone delete come back as it was
+wishlistRouter.post("/", authenticated, zValidator("json", fields.extend({ createdAt: z.string().datetime().optional(), boughtAt: z.string().datetime().nullable().optional() })), async (c) => {
   const { user } = await getUserData(c);
-  const { createdAt, ...input } = c.req.valid("json");
+  const { createdAt, boughtAt, ...input } = c.req.valid("json");
   await checkWallet(user.id, input.walletId);
   const [item] = await db.insert(wishlist).values({
     ...input,
@@ -42,6 +52,7 @@ wishlistRouter.post("/", authenticated, zValidator("json", fields.extend({ creat
     url: input.url || null,
     userId: user.id,
     createdAt: createdAt ? new Date(createdAt) : undefined,
+    boughtAt: boughtAt ? new Date(boughtAt) : null,
   }).returning();
   return c.json(item);
 });

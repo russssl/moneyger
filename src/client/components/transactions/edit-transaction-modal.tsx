@@ -189,6 +189,7 @@ export default function EditTransactionModal({
           onSave?.(result);
           onOpenChange(false);
         },
+        onError: (error) => toast.error(error.message),
       }
     );
   };
@@ -309,7 +310,7 @@ export default function EditTransactionModal({
                   {transactionType === "transfer" && selectedFirstWallet && selectedSecondWallet && rate !== 1 && (
                     <div className="border-l-2 border-foreground py-1 pl-3 font-mono text-sm">
                       <p>
-                        {`1 ${fromCurrencyCode} = ${rate} ${toCurrencyCode}`}
+                        {`1 ${fromCurrencyCode} = ${Number(rate.toPrecision(6))} ${toCurrencyCode}`}
                       </p>
                       {amount > 0 && (
                         <p>

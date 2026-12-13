@@ -98,8 +98,8 @@ pnpm dev
 
 ## Optional settings
 
-- **Exchange rates:** set `EXCHANGE_RATE_API_KEY` ([fxratesapi.com](https://fxratesapi.com)). You need it to use more than one currency. `SUPPORTED_CURRENCIES` limits which ones are offered and fetched. The free plan is enough, no subscription needed: all rates come in one request, cached for a day, and historical data is never fetched.
-- **Sign-in:** email and password, passkeys and two-factor are built in. GitHub and Google need their client ID and secret. Any OpenID Connect provider works with `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`.
+- **Exchange rates:** come from [fxratesapi.com](https://fxratesapi.com), which answers without a key at a lower limit; set `EXCHANGE_RATE_API_KEY` for the higher one. Using more than one currency needs the provider to be reachable. `SUPPORTED_CURRENCIES` limits which ones are offered and fetched. The free plan is enough, no subscription needed: all rates come in one request, cached for a day, and historical data is never fetched.
+- **Sign-in:** email and password, passkeys and two-factor are built in. GitHub and Google need their client ID and secret. Any OpenID Connect provider works with `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. An OIDC sign-in joins an existing account with the same email only if the provider marks the email verified; set `OIDC_TRUST_EMAIL=true` to skip that check for a provider whose users can't choose their own address.
 - **Email:** the `SMTP_*` variables, for verification and account emails.
 
 ## Built with

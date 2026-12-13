@@ -64,7 +64,8 @@ function WhatIfModal({ open, onOpenChange, forecast, onAdd, already }: {
   const [picked, setPicked] = useState<string[]>([])
   const { data: saved } = useFetch<WishItem[]>(open ? "/api/wishlist" : null, { queryKey: ["wishlist"] })
   const wanted = (saved ?? []).filter((i) => !i.boughtAt)
-  const valid = Number(amount) > 0 && walletId && date > forecast.today
+  // The server takes at most a billion either way; anything larger would fail the whole forecast
+  const valid = Number(amount) > 0 && Number(amount) <= 1_000_000_000 && walletId && date > forecast.today
   const chosen = wanted.filter((i) => picked.includes(i.id) && !already.includes(i.id))
 
   const add = () => {
@@ -201,7 +202,13 @@ function Timeline() {
         }
       />
       {error ? (
-        <ErrorAlert error={error} />
+        <div className="space-y-3">
+          <ErrorAlert error={error} />
+          {/* A what-if may be what failed, and its chips aren't shown here, so offer a way back */}
+          {whatIf.length > 0 && (
+            <Button size="sm" variant="outline" onClick={() => setWhatIf([])}>{t("clear_what_ifs")}</Button>
+          )}
+        </div>
       ) : !data || !safe ? (
         <Skeleton className="h-96 w-full" />
       ) : !data.wallets.length ? (

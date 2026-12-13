@@ -1,6 +1,6 @@
 
 import WalletSelect from "@/client/components/wallets/wallet-select";
-import { useCallback } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { createFileRoute, useNavigate, useLocation } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import { useFetch } from "@/client/hooks/use-api"
@@ -78,6 +78,15 @@ function TransactionsPage() {
     [location.pathname, navigate, searchParams]
   )
 
+  // The search box updates the URL (and so the query) once typing pauses, not on every key
+  const [descriptionInput, setDescriptionInput] = useState(description)
+  useEffect(() => setDescriptionInput(description), [description])
+  useEffect(() => {
+    if (descriptionInput === description) return
+    const timer = setTimeout(() => updateParams({ description: descriptionInput || undefined }), 300)
+    return () => clearTimeout(timer)
+  }, [descriptionInput])
+
   const { data: wallets } = useFetch<Wallet[]>("/api/wallets", { queryKey: ["wallets", "list"] })
   const walletOptions = Array.isArray(wallets) ? wallets : []
 
@@ -153,8 +162,8 @@ function TransactionsPage() {
                 <Label>{tGeneral("description")}</Label>
                 <Input
                   placeholder={tGeneral("enter_description")}
-                  value={description}
-                  onChange={(e) => updateParams({ description: e.target.value || undefined })}
+                  value={descriptionInput}
+                  onChange={(e) => setDescriptionInput(e.target.value)}
                   className="w-full"
                 />
               </div>

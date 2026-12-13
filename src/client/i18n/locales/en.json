@@ -669,6 +669,7 @@
     "safe_breakdown": "{available} available · {committed} bills · {usual} everyday",
     "little_history": "Showing bills only until there are 8 weeks of history.",
     "what_if": "What if",
+    "clear_what_ifs": "Remove what-ifs",
     "direction": "Money in or out",
     "i_spend": "I spend",
     "i_receive": "I receive",

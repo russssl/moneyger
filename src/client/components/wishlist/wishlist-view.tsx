@@ -20,6 +20,16 @@ import { cn } from "@/client/lib/utils"
 import ItemForm from "./item-form"
 import { inMain, payingLane, plan, priceIn, type Plan, type When, type WishItem } from "./math"
 
+/** The site an item links to, or null for a link that can't be read (older items weren't checked). */
+function hostOf(url: string | null) {
+  if (!url) return null
+  try {
+    return new URL(url).hostname.replace(/^www\./, "") || null
+  } catch {
+    return null
+  }
+}
+
 export default function WishlistView() {
   const { t } = useTranslation("timeline")
   const color = useWalletColors()
@@ -42,7 +52,7 @@ export default function WishlistView() {
       onSuccess: () => toast(t("wishlist.removed", { name: item.name }), {
         action: {
           label: t("wishlist.undo"),
-          onClick: () => create.mutate({ name: item.name, price: Number(item.price), currency: item.currency, walletId: item.walletId, url: item.url, priority: item.priority, targetDate: item.targetDate, createdAt: item.createdAt }),
+          onClick: () => create.mutate({ name: item.name, price: Number(item.price), currency: item.currency, walletId: item.walletId, url: item.url, priority: item.priority, targetDate: item.targetDate, createdAt: item.createdAt, boughtAt: item.boughtAt }),
         },
       }),
     })
@@ -156,7 +166,7 @@ export default function WishlistView() {
               {rows.map((row) => {
                 const { item, lane, main, likely, safe, target } = row
                 const share = main !== undefined && free > 0 ? (main / free) * 100 : null
-                const host = item.url ? new URL(item.url).hostname.replace(/^www\./, "") : null
+                const host = hostOf(item.url)
                 const days = Math.floor(DateTime.now().diff(DateTime.fromISO(item.createdAt), "days").days)
                 const meta = [
                   item.priority === 0 ? t("wishlist.must_have") : item.priority === 2 ? t("wishlist.maybe") : null,

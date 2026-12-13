@@ -39,6 +39,13 @@ if (!isDev && !isHttpsUrl(env.PUBLIC_APP_URL)) {
 
 const requiresEmailConfirmation = env.REQUIRES_EMAIL_CONFIRMATION
 
+// Auth routes that set a password, and the body field holding it
+const PASSWORD_FIELDS: Record<string, string> = {
+  "/sign-up/email": "password",
+  "/change-password": "newPassword",
+  "/reset-password": "newPassword",
+};
+
 if (requiresEmailConfirmation && !env.SMTP_HOST) {
   console.warn("[auth] REQUIRES_EMAIL_CONFIRMATION is enabled but no email provider is configured (SMTP_HOST). Verification emails will fail — set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM to allow account activation.")
 }
@@ -81,7 +88,9 @@ export const auth = betterAuth({
   account: {
     accountLinking: {
       enabled: true,
-      trustedProviders: ["github", "google", ...(oidcConfigs.length > 0 ? ["oidc"] : [])],
+      // A trusted provider is linked by email alone. OIDC only when asked: a provider that lets
+      // users set any address would otherwise let them into someone else's account.
+      trustedProviders: ["github", "google", ...(oidcConfigs.length > 0 && env.OIDC_TRUST_EMAIL ? ["oidc"] : [])],
     }
   },
   trustedOrigins: [
@@ -144,10 +153,12 @@ export const auth = betterAuth({
     },
   },
   hooks: {
+    // The same password rules everywhere a password is chosen, not only in the UI
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== "/change-password") return;
-      const { newPassword } = (ctx.body ?? {}) as { newPassword?: unknown };
-      const problem = passwordProblem(typeof newPassword === "string" ? newPassword : "");
+      const field = PASSWORD_FIELDS[ctx.path];
+      if (!field) return;
+      const value = ((ctx.body ?? {}) as Record<string, unknown>)[field];
+      const problem = passwordProblem(typeof value === "string" ? value : "");
       if (problem) throw new APIError("BAD_REQUEST", { message: problem });
     }),
   },

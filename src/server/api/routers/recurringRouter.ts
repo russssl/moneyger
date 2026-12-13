@@ -2,6 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { DateTime } from "luxon";
 import { z } from "zod";
 import db from "@/server/db";
 import { categories } from "@/server/db/category";
@@ -48,6 +49,14 @@ recurringRouter.post("/", authenticated, zValidator("json", z.object({
   const { user } = await getUserData(c);
   const input = c.req.valid("json");
   const isTransfer = input.type === "transfer";
+
+  // Past occurrences of an automatic rule are all posted at once, so the start can't be far back
+  const now = today(await getTimeZone(user.id));
+  const earliest = DateTime.fromISO(now).minus({ years: 1 }).toISODate()!;
+  const latest = DateTime.fromISO(now).plus({ years: 10 }).toISODate()!;
+  if (input.startDate < earliest || input.startDate > latest) {
+    throw new HTTPException(400, { message: "Choose a start date within the last year." });
+  }
 
   if (isTransfer && (!input.toWalletId || input.toWalletId === input.walletId)) {
     throw new HTTPException(400, { message: "Choose a different destination wallet." });

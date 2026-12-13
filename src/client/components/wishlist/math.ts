@@ -112,17 +112,27 @@ export type Plan = {
 
 const rank = (w: When, dates: string[]) => (w.state === "now" ? -1 : w.state === "on" ? dates.indexOf(w.date) : w.state === "later" ? dates.length : dates.length + 1)
 
+/** The later of two first days: both places have to be able to pay. */
+const later = (a: number | "later", b: number | "later"): number | "later" => (a === "later" || b === "later" ? "later" : Math.max(a, b))
+
 /**
  * Plans the items one after another: the ones you want most first, cheaper before dearer.
  * What an item costs is taken off the money before the next is judged, so they can't all be paid from the same euro.
+ * An item paid from an everyday wallet also comes out of the everyday total that items without a wallet use.
  */
 export function plan(forecast: Forecast, items: WishItem[]): Plan[] {
   const days = forecast.wallets[0]?.points.length ?? 0
-  const accounts = new Map<string, { account: Account | undefined; taken: number[]; takenNow: number }>()
+  type State = { account: Account | undefined; taken: number[]; takenNow: number }
+  const accounts = new Map<string, State>()
   const accountFor = (lane?: Lane) => {
     const key = lane?.walletId ?? "all"
     if (!accounts.has(key)) accounts.set(key, { account: accountOf(forecast, lane), taken: Array.from({ length: days }, () => 0), takenNow: 0 })
     return accounts.get(key)!
+  }
+  const take = (state: State, day: number | "later", amount: number) => {
+    if (day === "later") return
+    if (day === -1) state.takenNow += amount
+    for (let i = Math.max(0, day); i < state.taken.length; i++) state.taken[i]! += amount
   }
 
   const ordered = [...items].sort((a, b) => a.priority - b.priority || (inMain(forecast, a) ?? Infinity) - (inMain(forecast, b) ?? Infinity) || a.createdAt.localeCompare(b.createdAt))
@@ -130,13 +140,20 @@ export function plan(forecast: Forecast, items: WishItem[]): Plan[] {
     const lane = item.walletId ? payingLane(forecast, item) : undefined
     const main = inMain(forecast, item)
     const state = accountFor(lane)
+    // The everyday total, when this item's wallet is part of it
+    const pool = lane && !lane.isSaving ? accountFor() : undefined
+    const sharesPool = !!pool?.account && main !== undefined
     const price = state.account && (lane ? priceIn(forecast, item, lane) : main)
     const base = { item, lane, main, currency: state.account?.currency ?? forecast.currency, price: price ?? Number(item.price) }
     if (!state.account || price === undefined) return { ...base, likely: { state: "unknown" }, safe: { state: "unknown" } }
     const { account, taken } = state
 
-    const likelyDay = firstDay(account, account.expected, taken, state.takenNow, price)
-    const safeDay = firstDay(account, account.low, taken, state.takenNow, price)
+    let likelyDay = firstDay(account, account.expected, taken, state.takenNow, price)
+    let safeDay = firstDay(account, account.low, taken, state.takenNow, price)
+    if (sharesPool) {
+      likelyDay = later(likelyDay, firstDay(pool.account!, pool.account!.expected, pool.taken, pool.takenNow, main))
+      safeDay = later(safeDay, firstDay(pool.account!, pool.account!.low, pool.taken, pool.takenNow, main))
+    }
 
     let target: Plan["target"]
     if (item.targetDate) {
@@ -149,10 +166,8 @@ export function plan(forecast: Forecast, items: WishItem[]): Plan[] {
     }
 
     // Planned for the day it is likely affordable, which is what the next item has to work around
-    if (likelyDay !== "later") {
-      if (likelyDay === -1) state.takenNow += price
-      for (let i = Math.max(0, likelyDay); i < taken.length; i++) taken[i]! += price
-    }
+    take(state, likelyDay, price)
+    if (sharesPool) take(pool, likelyDay, main)
     return { ...base, likely: when(account, likelyDay), safe: when(account, safeDay), target }
   })
 

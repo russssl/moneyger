@@ -130,6 +130,8 @@ export default function RecurringForm({ open, onOpenChange, draft }: {
               <DatePicker
                 value={DateTime.fromISO(form.startDate).toJSDate()}
                 onChange={(picked) => picked && set({ startDate: DateTime.fromJSDate(picked).toISODate()! })}
+                // The server posts every past occurrence at once, so it only goes back a year
+                minDate={DateTime.now().minus({ years: 1 }).startOf("day").toJSDate()}
               />
             </div>
           </div>

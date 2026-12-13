@@ -11,6 +11,7 @@ import { wallets } from "@/server/db/wallet";
 import { parseCsv, readText, safeText, toCsv } from "./csv";
 import { lockLedger, rebuildDigests } from "./digest";
 import { getConverter } from "./rates";
+import { env } from "@/env";
 
 // One row per transaction; a split one has a row per category, sharing the id.
 const COLUMNS = [
@@ -72,24 +73,29 @@ export async function exportCsv(userId: string, mainCurrency: string): Promise<s
 }
 
 const number = z.string().regex(/^-?\d+(\.\d+)?$/, "is not a number");
-const currency = z.string().regex(/^[A-Z]{3}$/, "is not a currency code");
-const name = z.string().trim().min(1, "is empty").max(255, "is too long");
+// Money is kept to the cent, as everywhere else in the app (trailing zeros are fine)
+const money = number.refine((v) => (v.split(".")[1] ?? "").replace(/0+$/, "").length <= 2, "has more than two decimals");
+// Only currencies this server has rates for, or every total that includes the wallet would fail
+const currency = z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), `is not one of ${env.SUPPORTED_CURRENCIES.join(", ")}`);
+// Lengths are checked as stored, after the export's leading apostrophe is removed
+const stored = (max: number) => z.string().refine((v) => readText(v).trim().length <= max, "is too long");
+const name = stored(255).refine((v) => readText(v).trim().length > 0, "is empty");
 
 const rowSchema = z.object({
   id: z.string().min(1, "is empty").max(255),
   date: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "is not a date"),
   type: z.enum(["income", "expense", "transfer", "adjustment"]),
-  amount: number,
+  amount: money,
   wallet: name,
   currency,
   wallet_closed: z.string(),
-  to_wallet: z.string().max(255),
+  to_wallet: stored(255),
   to_currency: z.string(),
-  to_amount: z.string(),
+  to_amount: z.union([z.literal(""), money]),
   to_wallet_closed: z.string(),
-  category: z.string().max(255),
+  category: stored(255),
   category_icon: z.string().max(255),
-  description: z.string().max(256),
+  description: stored(255),
   rate: number.refine((v) => Number(v) > 0, "must be above zero"),
   rate_currency: currency,
 });
@@ -126,15 +132,17 @@ function check(parts: Row[]): string {
   const { type, line } = first;
   if (type !== "adjustment" && parts.some((p) => Number(p.amount) <= 0)) fail(line, "amount must be above zero");
   if (type === "transfer") {
-    if (!first.to_wallet || !/^[A-Z]{3}$/.test(first.to_currency) || !(Number(first.to_amount) > 0)) fail(line, "a transfer needs to_wallet, to_currency and to_amount");
-  } else if (type !== "adjustment" && parts.some((p) => !p.category)) {
+    if (!readText(first.to_wallet).trim() || !first.to_amount || !(Number(first.to_amount) > 0)) fail(line, "a transfer needs to_wallet and an amount above zero in to_amount");
+    if (!env.SUPPORTED_CURRENCIES.includes(first.to_currency)) fail(line, `to_currency is not one of ${env.SUPPORTED_CURRENCIES.join(", ")}`);
+    if (first.rate_currency !== first.to_currency) fail(line, "a transfer's rate_currency must be its to_currency");
+  } else if (type !== "adjustment" && parts.some((p) => !readText(p.category).trim())) {
     fail(line, "category is empty");
   }
   if (parts.length === 1) return first.amount;
 
   if (type !== "income" && type !== "expense") fail(line, "this id is used twice");
-  if (parts.some((p) => p.type !== type || p.wallet !== first.wallet || p.date !== first.date)) fail(line, "rows with the same id must be parts of one transaction");
-  if (new Set(parts.map((p) => p.category)).size !== parts.length) fail(line, "a split uses each category once");
+  if (parts.some((p) => p.type !== type || p.wallet !== first.wallet || p.currency !== first.currency || p.date !== first.date)) fail(line, "rows with the same id must be parts of one transaction");
+  if (new Set(parts.map((p) => readText(p.category).trim())).size !== parts.length) fail(line, "a split uses each category once");
   return (parts.reduce((sum, p) => sum + cents(p.amount), 0) / 100).toFixed(2);
 }
 
@@ -212,7 +220,7 @@ export async function importCsv(user: { id: string; currency?: string | null }, 
         amount,
         type: first.type,
         transaction_date: new Date(first.date),
-        description: readText(first.description),
+        description: readText(first.description).slice(0, 255),
         categoryId: categorised && parts.length === 1 ? await categoryId(first) : null,
       });
       if (parts.length > 1) {
