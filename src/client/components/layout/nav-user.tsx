@@ -20,25 +20,22 @@ import { LoadingSpinner } from "@/client/components/ui/loading"
 import { useTranslation } from "react-i18next"
 import { type Session, signOut } from "@/client/hooks/use-session";
 function CurrentThemeIcon() {
-  const {theme} = useTheme()
+  const { resolvedTheme } = useTheme()
   return (
     <div className="flex items-center gap-2">
-      {theme === "dark" ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+      {resolvedTheme === "dark" ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
     </div>
   )
 }
 import { useNavigate } from "@tanstack/react-router"
 
 function useSetTheme() {
-  const { theme, setTheme } = useTheme()
+  // "system" is not "light", so go by what is actually showing
+  const { resolvedTheme, setTheme } = useTheme()
   return (event: React.MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
-    if (theme === "dark") {
-      setTheme("light")
-    } else {
-      setTheme("dark")
-    }
+    setTheme(resolvedTheme === "dark" ? "light" : "dark")
   }
 }
 export function NavUser({
