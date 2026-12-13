@@ -1,28 +1,17 @@
-import { ArrowRightLeft, Minus, PiggyBank, Plus, Repeat, Wallet, type LucideIcon } from "lucide-react"
+import { ArrowRightLeft, Minus, Gift, PiggyBank, Plus, Repeat, Target, Wallet, type LucideIcon } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import RecurringForm from "@/client/components/recurring/recurring-form"
-import EditTransactionModal from "@/client/components/transactions/edit-transaction-modal"
+import { useQuickAdd, type Choice } from "@/client/components/dashboard/quick-actions/use-quick-add"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/client/components/ui/drawer"
-import EditWalletModal from "@/client/components/wallets/edit-wallet-modal"
-
-type Open = "expense" | "income" | "transfer" | "recurring" | "wallet" | "saving"
 
 export function BottomBarActionButton({ updateList }: { updateList: () => void }) {
   const { t } = useTranslation("quick_actions")
   const [menuOpen, setMenuOpen] = useState(false)
-  const [open, setOpen] = useState<Open>()
-  // Kept after closing, so a form doesn't switch type while it animates away
-  const [type, setType] = useState<"expense" | "income" | "transfer">("expense")
+  const { choose: pick, forms } = useQuickAdd({ onSaved: updateList })
 
-  const choose = (choice: Open) => {
-    setMenuOpen(false)
-    if (choice === "expense" || choice === "income" || choice === "transfer") setType(choice)
-    setOpen(choice)
-  }
-  const close = (isOpen: boolean) => { if (!isOpen) setOpen(undefined) }
+  const choose = (choice: Choice) => { setMenuOpen(false); pick(choice) }
 
-  const item = (choice: Open, Icon: LucideIcon, label: string, className: string) => (
+  const item = (choice: Choice, Icon: LucideIcon, label: string, className: string) => (
     <button key={choice} type="button" onClick={() => choose(choice)} className={className}>
       <Icon className="h-5 w-5 shrink-0" />
       {label}
@@ -53,25 +42,12 @@ export function BottomBarActionButton({ updateList }: { updateList: () => void }
             {item("recurring", Repeat, t("add_recurring"), row)}
             {item("wallet", Wallet, t("add_wallet"), row)}
             {item("saving", PiggyBank, t("add_saving"), row)}
+            {item("budget", Target, t("add_budget"), row)}
+            {item("wishlist", Gift, t("add_wishlist"), row)}
           </div>
         </DrawerContent>
       </Drawer>
-      <EditTransactionModal
-        key={type}
-        open={open === "expense" || open === "income" || open === "transfer"}
-        onOpenChange={close}
-        onSave={updateList}
-        defaultTab={type}
-      />
-      <RecurringForm open={open === "recurring"} onOpenChange={close} />
-      <EditWalletModal
-        open={open === "wallet" || open === "saving"}
-        onOpenChange={close}
-        // Nothing to delete: this menu only creates wallets
-        onDelete={() => setOpen(undefined)}
-        onSave={updateList}
-        defaultIsSavingAccount={open === "saving"}
-      />
+      {forms}
     </>
   )
 }

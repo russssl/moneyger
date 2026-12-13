@@ -32,6 +32,22 @@ async function assertOpenWallets(tx: Parameters<Parameters<typeof db.transaction
   }
 }
 
+// What was typed before, with where it went last time
+transactionsRouter.get("/suggestions", authenticated, async (c) => {
+  const { user } = await getUserData(c);
+  const result = await db.execute(sql`
+    select description, type, wallet_id as "walletId", category_id as "categoryId" from (
+      select distinct on (type, lower(description)) description, type, wallet_id, category_id, transaction_date,
+        count(*) over (partition by type, lower(description)) as uses
+      from "transaction"
+      where user_id = ${user.id} and type in ('income', 'expense') and description <> ''
+      order by type, lower(description), transaction_date desc
+    ) as latest
+    order by uses desc, transaction_date desc
+    limit 500`);
+  return c.json(result.rows);
+});
+
 transactionsRouter.get("/", authenticated, zValidator("query", z.object({
   walletId: z.string().optional(),
   transaction_date: z.string().optional(),

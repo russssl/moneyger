@@ -1,10 +1,12 @@
-export type WhatIf = { walletId: string; date: string; amount: number; label: string }
+/** itemId is set when it came from the wishlist */
+export type WhatIf = { walletId: string; date: string; amount: number; label: string; itemId?: string }
 
 export type Lane = {
   walletId: string
   name: string
   currency: string
   goal: number
+  isSaving: boolean
   history: { date: string; balance: number }[]
   points: { date: string; expected: number; low: number; high: number }[]
   events: { date: string; amount: number; label: string; kind: string }[]
@@ -23,6 +25,8 @@ export type Lane = {
 
 export type Forecast = {
   currency: string
+  /** What one unit of each currency in use is worth in the main currency */
+  toMain: Record<string, number>
   /** What all wallets together were predicted to hold a month ahead, and held */
   accuracy: { date: string; predicted: number; actual: number }[]
   today: string

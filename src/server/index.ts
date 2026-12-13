@@ -13,6 +13,8 @@ import savingsRouter from "@/server/api/routers/savingsRouter"
 import digestRouter from "@/server/api/routers/digestRouter"
 import recurringRouter from "@/server/api/routers/recurringRouter"
 import budgetsRouter from "@/server/api/routers/budgetsRouter"
+import wishlistRouter from "./api/routers/wishlistRouter"
+import dataRouter from "./api/routers/dataRouter"
 import forecastRouter from "@/server/api/routers/forecastRouter"
 import { postDueEveryHour } from "@/server/api/services/recurring"
 import { HTTPException } from "hono/http-exception"
@@ -192,6 +194,8 @@ app.route("/api/digests", digestRouter)
 app.route("/api/recurring", recurringRouter)
 app.route("/api/budgets", budgetsRouter)
 app.route("/api/forecast", forecastRouter)
+app.route("/api/data", dataRouter)
+app.route("/api/wishlist", wishlistRouter)
 
 // Serve static assets in production
 const distDir = join(process.cwd(), "dist")

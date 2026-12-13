@@ -5,6 +5,7 @@ import { useAuth } from "@/client/hooks/use-auth"
 import SettingsSelect from "@/client/components/settings/settings-select"
 import ProfileSettings from "@/client/components/settings/profile-settings"
 import PasswordSettings from "@/client/components/settings/password-settings"
+import DataSettings from "@/client/components/settings/data-settings"
 import CategoriesSettings from "@/client/components/settings/categories-settings"
 import ConnectedAccount from "@/client/components/settings/account/connected-account"
 import DeleteAccountDialog from "@/client/components/settings/delete-account-dialog"
@@ -56,7 +57,7 @@ function SettingsPage() {
                     <CardDescription>{t("connected_accounts_description")}</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    <ConnectedAccount accounts={accounts} provider={{ id: "github", name: "Github", icon: <GitHub /> }} />
+                    <ConnectedAccount accounts={accounts} provider={{ id: "github", name: "GitHub", icon: <GitHub /> }} />
                     <ConnectedAccount accounts={accounts} provider={{ id: "google", name: "Google", icon: <Google /> }} />
                   </CardContent>
                 </Card>
@@ -112,6 +113,11 @@ function SettingsPage() {
                     <ThemePicker />
                   </CardContent>
                 </Card>
+              </div>
+            )}
+            {selectedCategory === "data" && (
+              <div className={categoryGroupStyle}>
+                <DataSettings />
               </div>
             )}
             {selectedCategory === "categories" && (

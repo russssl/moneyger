@@ -13,6 +13,7 @@ import { Skeleton } from "@/client/components/ui/skeleton"
 import { ErrorAlert } from "@/client/components/common/error-alert"
 import PagesHeader from "@/client/components/layout/pages-header"
 import DatePicker from "@/client/components/common/date-picker"
+import { Label } from "@/client/components/ui/label"
 import { Button } from "@/client/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/client/components/ui/select"
 import { Input } from "@/client/components/ui/input"
@@ -117,8 +118,8 @@ function TransactionsPage() {
                   onSelect={(v) => updateParams({ walletId: v === "all" ? undefined : v })}
                 />
               </div>
-              <div className="min-w-0">
-                <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("date")}</label>
+              <div className="min-w-0 space-y-1.5">
+                <Label>{tGeneral("date")}</Label>
                 <div className="flex gap-1.5 items-center">
                   <div className="min-w-0 flex-1">
                     <DatePicker
@@ -134,8 +135,8 @@ function TransactionsPage() {
                   )}
                 </div>
               </div>
-              <div className="min-w-0">
-                <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("type")}</label>
+              <div className="min-w-0 space-y-1.5">
+                <Label>{tGeneral("type")}</Label>
                 <Select value={type || "all"} onValueChange={(v) => updateParams({ type: v === "all" ? undefined : v })}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder={tGeneral("type")} />
@@ -148,8 +149,8 @@ function TransactionsPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="min-w-0">
-                <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("description")}</label>
+              <div className="min-w-0 space-y-1.5">
+                <Label>{tGeneral("description")}</Label>
                 <Input
                   placeholder={tGeneral("enter_description")}
                   value={description}

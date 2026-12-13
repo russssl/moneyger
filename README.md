@@ -1,47 +1,50 @@
 # moneyger
 
-A personal finance app that I'm building for myself. You keep track of your wallets, and it shows where the money went and where your balances are heading.
-
-It's still changing a lot, so expect things to break between versions.
+A finance app I'm making for myself. It changes a lot, so things will break.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
-## What it does
+You make wallets, put transactions in them, and look at where the money went. Wallets can be in different currencies and the totals are shown in your main one. Each transaction keeps the exchange rate from the day it was added, so old numbers don't move when rates do.
 
-**Wallets** in different currencies, each with its own color. Totals are shown in your main currency. Each transaction keeps the exchange rate from the moment it was added, so past figures don't move when rates do.
+Beyond that:
 
-**Transactions**: expenses, income and transfers between wallets, with your own categories.
+- expenses, income and transfers, with your own categories. One purchase can be split across categories.
+- recurring payments, which post themselves on the day or wait until you confirm
+- monthly budgets per category, and savings wallets with a goal
+- a timeline that guesses where each wallet will be in 1, 3 or 6 months, and how much you can spend until payday
+- a wishlist that shows when you could afford each thing
+- a statistics page
+- CSV export and import
+- it installs to a phone's home screen
 
-**Recurring payments** (weekly, monthly or yearly). They can post themselves on the due day, or wait for you to confirm or skip.
+## Timeline
 
-**Budgets** per category, by month, with a history of which ones you kept.
+It takes your recurring payments and how you've spent over the last weeks and draws a range for each wallet, not a single line. It's only useful after about two months of data. It also keeps track of how wrong its earlier guesses were and shows that number.
 
-**Savings** wallets with a goal.
-
-### Timeline
-
-Where each wallet is likely to be in 1, 3 or 6 months. It combines your recurring payments with how you've actually spent in past weeks, and draws a range rather than one confident line. It also tells you how much is free to spend until payday, and how far off its past predictions were.
-
-"What if" lets you drop in a purchase or some extra income and see what it does. Nothing gets saved.
-
-It needs about two months of history before it says much about everyday spending.
+"What if" adds a purchase or some income to the forecast so you can see what it does. Nothing gets saved.
 
 ![Timeline](docs/screenshots/timeline.png)
 
-### Statistics
+## Wishlist
 
-A money flow graph, net worth over time, spending by category, weekday and hour, what your recurring payments cost, and a few health measures such as savings rate.
+Add things you want with a price, how much you want them, and optionally a date you want them by. Items are planned one after another, so buying the first one comes off the money before the next is checked. Each bar shows when it's likely affordable and when it's safe (even if spending goes worse than usual). If you set a date and you won't make it, it tells you how much to put aside each month. "Try it" puts an item into the timeline's what-if, and the check mark opens the expense form with it filled in.
+
+![Wishlist](docs/screenshots/wishlist.png)
+
+## Statistics
 
 ![Statistics](docs/screenshots/statistics.png)
 
-### On a phone
+On a phone:
 
 <p>
   <img src="docs/screenshots/phone-dashboard.png" alt="Dashboard on a phone" width="300">
   <img src="docs/screenshots/phone-timeline.png" alt="Timeline on a phone" width="300">
 </p>
 
-There's no bank sync. You enter things yourself.
+## Not there yet
+
+No bank sync, you type things in. No offline mode. No automated tests. The CSV export doesn't include budgets or recurring payments.
 
 ## Running it
 

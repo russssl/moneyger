@@ -155,7 +155,7 @@ export default function TwoFactorSettings() {
                   setEnableStep(1)
                   setShowEnableFlow(true)
                 }}
-                className="w-full h-10"
+                variant="outline"
               >
                 {t("enable_2fa")}
               </Button>
