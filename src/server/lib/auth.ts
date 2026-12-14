@@ -7,7 +7,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import db from "@/server/db";
 import { sendResetPasswordEmail, sendVerificationEmail } from "@/server/api/services/emails";
 import { env } from "@/env"
-import { appOrigins, primaryOrigin } from "./origins";
+import { appOrigins, passkeyOrigin, primaryOrigin } from "./origins";
 import { haveIBeenPwned, lastLoginMethod, twoFactor, genericOAuth } from "better-auth/plugins"
 import { passkey } from "@better-auth/passkey";
 
@@ -73,7 +73,7 @@ export const auth = betterAuth({
     haveIBeenPwned(),
     lastLoginMethod(),
     passkey({
-      rpID: process.env.NODE_ENV === "production" ? new URL(primaryOrigin()).hostname : "localhost",
+      rpID: process.env.NODE_ENV === "production" ? new URL(passkeyOrigin()).hostname : "localhost",
       rpName: "Moneyger",
       // In development the page is served by Vite, not by the API
       origin: process.env.NODE_ENV === "production" ? appOrigins() : ["http://localhost:3000", "http://localhost:5173"],

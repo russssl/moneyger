@@ -28,7 +28,7 @@ let cache: { at: number; value: Latest } | undefined
 /** The newest published release, asked from GitHub at most every few hours. Null when unknown. */
 export async function latestRelease(): Promise<Latest> {
   if (!env.UPDATE_CHECK) return null
-  if (cache && Date.now() - cache.at < (cache.value ? 6 : 1) * HOUR) return cache.value
+  if (cache && Date.now() - cache.at < (cache.value ? 0.5 : 1) * HOUR) return cache.value
 
   let value: Latest = null
   try {
