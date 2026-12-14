@@ -2,7 +2,6 @@ import type * as React from "react"
 import { LayoutDashboard, Gift, PiggyBank, ReceiptText, BarChart3, Repeat, Target, Waypoints } from "lucide-react"
 import { NavMain } from "@/client/components/layout/nav-main"
 import { NavUser } from "@/client/components/layout/nav-user"
-import { VersionLabel } from "@/client/components/layout/version-label"
 import AppLogo from "@/client/components/layout/app-logo"
 import {
   Sidebar,
@@ -83,7 +82,6 @@ export function AppSidebar({ session, ...props }: AppSidebarProps) {
         </div>
       </SidebarContent>
       <SidebarFooter>
-        <VersionLabel className="px-2 group-data-[collapsible=icon]:hidden" />
         <NavUser session={session}/>
       </SidebarFooter>
       <SidebarRail />

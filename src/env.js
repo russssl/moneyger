@@ -4,7 +4,7 @@ import { z } from "zod"
 
 export const env = createEnv({
   server: {
-    AUTH_SECRET: z.string(),
+    AUTH_SECRET: z.string().min(32, "AUTH_SECRET must be at least 32 characters (e.g. `openssl rand -base64 32`)"),
     POSTGRES_USER: z.string(),
     POSTGRES_PASSWORD: z.string(),
     POSTGRES_DB: z.string(),
@@ -46,8 +46,6 @@ export const env = createEnv({
     REDIS_URL: z.string().url().default("redis://localhost:6379"),
     PORT: z.string().default("3000"),
     PUBLIC_ENVIRONMENT: z.string().default("development"),
-    // Every address the app is reached on: full origins, comma separated. The first is the main
-    // one, used for links in emails, sign-in callbacks and passkeys.
     ALLOWED_ORIGINS: z
       .string()
       .min(1, "Set at least one address, e.g. http://localhost:3000")

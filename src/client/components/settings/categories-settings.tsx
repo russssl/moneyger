@@ -359,7 +359,7 @@ export default function CategoriesSettings() {
               {isCreateMode ? t("create_category") : t("edit_category")}
             </ModalTitle>
           </ModalHeader>
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} className="contents">
             <ModalBody className="space-y-4">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="category-name">{tGeneral("name")}</Label>
@@ -410,13 +410,14 @@ export default function CategoriesSettings() {
                 </IconPicker>
               </div>
             </ModalBody>
-            <ModalFooter className="flex flex-row justify-end gap-2">
-              <Button type="button" variant="outline" onClick={handleCloseDialog}>
+            <ModalFooter className="flex flex-row justify-between items-center gap-2">
+              <Button type="button" variant="outline" onClick={handleCloseDialog} className="flex-1 sm:flex-initial">
                 {tGeneral("cancel")}
               </Button>
               <LoadingButton
                 type="submit"
                 loading={createCategory.isPending || updateCategory.isPending}
+                className="flex-1 sm:flex-initial sm:min-w-28"
               >
                 {tGeneral("save")}
               </LoadingButton>

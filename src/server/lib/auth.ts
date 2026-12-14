@@ -57,6 +57,8 @@ export const auth = betterAuth({
     provider: "pg",
   }),
   advanced: {
+    // Force the Secure flag on session cookies in production (also implied by the https baseURL)
+    useSecureCookies: process.env.NODE_ENV === "production",
     database: {
       joins: true,
     },

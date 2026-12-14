@@ -16,6 +16,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/client/components/ui/sidebar"
+import { useVersion, VersionLabel } from "@/client/components/layout/version-label"
 import { LoadingSpinner } from "@/client/components/ui/loading"
 import { useTranslation } from "react-i18next"
 import { type Session, signOut } from "@/client/hooks/use-session";
@@ -44,6 +45,7 @@ export function NavUser({
   session: Session | null,
 }) {
   const { isMobile } = useSidebar()
+  const { data: version } = useVersion()
   const navigate = useNavigate()
   const { t } = useTranslation("navbar")
   return (
@@ -55,12 +57,15 @@ export function NavUser({
               size="lg"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <Avatar className="h-8 w-8 rounded-lg">
-                {/* <AvatarImage src={user.avatar} alt={user.username} /> */}
-                <AvatarFallback className="rounded border-dashed border-3">
-                  {session?.user?.name?.[0] ?? ""}
-                </AvatarFallback>
-              </Avatar>
+              <span className="relative">
+                <Avatar className="h-8 w-8 rounded-lg">
+                  {/* <AvatarImage src={user.avatar} alt={user.username} /> */}
+                  <AvatarFallback className="rounded border-dashed border-3">
+                    {session?.user?.name?.[0] ?? ""}
+                  </AvatarFallback>
+                </Avatar>
+                {version?.update && <span aria-hidden className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-500" />}
+              </span>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold">{
                   session ? 
@@ -115,6 +120,8 @@ export function NavUser({
               <LogOut />
               {t("logout")}
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <VersionLabel className="px-2 py-1.5" />
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

@@ -27,11 +27,15 @@ import { isUnderAttack } from "@/server/api/middleware/attackDetection"
 import { env } from "@/env"
 import { readFileSync } from "fs"
 import { join } from "path"
+import { randomBytes } from "crypto"
 
 const app = new Hono<AuthVariables>()
 
 // Security headers
 app.use("*", async (c, next) => {
+  // Per-request nonce so the one inline script (the OIDC config) runs without 'unsafe-inline'
+  const nonce = randomBytes(16).toString("base64")
+  c.set("cspNonce", nonce)
   await next()
   c.header("X-DNS-Prefetch-Control", "on")
   c.header("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload")
@@ -40,7 +44,8 @@ app.use("*", async (c, next) => {
   c.header("X-XSS-Protection", "1; mode=block")
   c.header("Referrer-Policy", "strict-origin-when-cross-origin")
   c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-  c.header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; frame-src 'none'; object-src 'none'")
+  // No 'unsafe-inline'/'unsafe-eval' for scripts: inline scripts are allowed only via the nonce above
+  c.header("Content-Security-Policy", `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; frame-src 'none'; object-src 'none'`)
 })
 
 // CORS
@@ -105,9 +110,9 @@ function getOidcConfig() {
       })()
   return { enabled, name, providerId: "oidc" as const }
 }
-function injectOidcConfig(html: string) {
+function injectOidcConfig(html: string, nonce: string) {
   const json = JSON.stringify(getOidcConfig()).replace(/</g, "\\u003c")
-  const script = `<script id="oidc-config">window.__OIDC_CONFIG__=${json}</script>`
+  const script = `<script id="oidc-config" nonce="${nonce}">window.__OIDC_CONFIG__=${json}</script>`
   return html.includes("</head>") ? html.replace("</head>", `${script}</head>`) : script + html
 }
 
@@ -197,10 +202,10 @@ app.route("/api/version", versionRouter)
 // Serve static assets in production
 const distDir = join(process.cwd(), "dist")
 const indexHtmlPath = join(distDir, "index.html")
+// Cache the raw HTML; the OIDC script + CSP nonce are injected per request
 let cachedIndexHtml: string | null = null
 try {
-  const raw = readFileSync(indexHtmlPath, "utf-8")
-  cachedIndexHtml = injectOidcConfig(raw)
+  cachedIndexHtml = readFileSync(indexHtmlPath, "utf-8")
 } catch {
   // dist not built yet (dev mode) — will be read lazily
 }
@@ -221,11 +226,8 @@ app.get("*", async (c) => {
   }
 
   try {
-    if (cachedIndexHtml) return c.html(cachedIndexHtml)
-    const raw = readFileSync(indexHtmlPath, "utf-8")
-    const html = injectOidcConfig(raw)
-    cachedIndexHtml = html
-    return c.html(html)
+    if (!cachedIndexHtml) cachedIndexHtml = readFileSync(indexHtmlPath, "utf-8")
+    return c.html(injectOidcConfig(cachedIndexHtml, c.get("cspNonce")))
   } catch {
     return c.notFound()
   }

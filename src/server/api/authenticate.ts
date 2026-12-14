@@ -5,6 +5,8 @@ export type AuthVariables = {
   Variables: {
     user: typeof auth.$Infer.Session.user;
     session: typeof auth.$Infer.Session.session;
+    /** Per-request CSP nonce, used to allow the one inline script without 'unsafe-inline'. */
+    cspNonce: string;
   };
 } & Env;
 
