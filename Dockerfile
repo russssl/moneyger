@@ -1,4 +1,4 @@
-FROM node:22-slim AS builder
+FROM node:22-alpine AS builder
 
 ARG PUBLIC_APP_URL
 ARG PUBLIC_ENVIRONMENT
@@ -15,14 +15,14 @@ RUN corepack enable && pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm run build
 
-FROM node:22-slim AS deps
+FROM node:22-alpine AS deps
 
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 RUN corepack enable && pnpm install --frozen-lockfile --prod
 
-FROM node:22-slim
+FROM node:22-alpine
 
 ENV NODE_ENV=production
 WORKDIR /app

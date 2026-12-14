@@ -1,8 +1,9 @@
-import { Trash2 } from "lucide-react"
+import { Pencil, Trash2 } from "lucide-react"
 import { DateTime } from "luxon"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
+import RecurringForm from "@/client/components/recurring/recurring-form"
 import { Button } from "@/client/components/ui/button"
 import { Input } from "@/client/components/ui/input"
 import { useFetch, useMutation } from "@/client/hooks/use-api"
@@ -14,7 +15,7 @@ export const useRecurring = () => useFetch<RecurringItem[]>("/api/recurring", { 
 
 const invalidates = [["recurring"], ["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]]
 
-function Row({ item, manage }: { item: RecurringItem; manage: boolean }) {
+function Row({ item, manage, onEdit }: { item: RecurringItem; manage: boolean; onEdit: () => void }) {
   const { t } = useTranslation("recurring")
   const { t: tGeneral } = useTranslation("general")
   const color = useWalletColors()
@@ -48,6 +49,11 @@ function Row({ item, manage }: { item: RecurringItem; manage: boolean }) {
         {new Intl.NumberFormat("en-US", { style: "currency", currency: item.currency }).format(Number(item.amount))}
       </span>
       {manage && (
+        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label={tGeneral("edit")} disabled={busy} onClick={onEdit}>
+          <Pencil className="h-4 w-4" />
+        </Button>
+      )}
+      {manage && (
         <Button
           variant="ghost"
           size="icon"
@@ -71,10 +77,14 @@ function Row({ item, manage }: { item: RecurringItem; manage: boolean }) {
 }
 
 export function RecurringRows({ items, manage = false }: { items: RecurringItem[]; manage?: boolean }) {
+  const [editing, setEditing] = useState<RecurringItem>()
   return (
-    <ul className="divide-y divide-border/60">
-      {/* The key includes the date, so the amount field resets after each occurrence */}
-      {items.map((item) => <Row key={`${item.id}-${item.nextDate}`} item={item} manage={manage} />)}
-    </ul>
+    <>
+      <ul className="divide-y divide-border/60">
+        {/* The key includes the date, so the amount field resets after each occurrence */}
+        {items.map((item) => <Row key={`${item.id}-${item.nextDate}`} item={item} manage={manage} onEdit={() => setEditing(item)} />)}
+      </ul>
+      {manage && <RecurringForm open={!!editing} item={editing} onOpenChange={(open) => { if (!open) setEditing(undefined) }} />}
+    </>
   )
 }

@@ -13,7 +13,7 @@ import { Label } from "@/client/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/client/components/ui/select"
 import { Switch } from "@/client/components/ui/switch"
 import { useFetch, useMutation } from "@/client/hooks/use-api"
-import { type Recurring } from "@/server/db/recurring"
+import { type Recurring, type RecurringItem } from "@/server/db/recurring"
 import { type Wallet } from "@/server/db/wallet"
 
 export type RecurringDraft = {
@@ -44,14 +44,26 @@ function Choice({ label, value, onChange, options }: {
   )
 }
 
-export default function RecurringForm({ open, onOpenChange, draft }: {
+export default function RecurringForm({ open, onOpenChange, draft, item }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   draft?: RecurringDraft
+  /** Edit this one instead of adding. Changes apply from its next date on. */
+  item?: RecurringItem
 }) {
   const { t } = useTranslation("recurring")
   const { t: tGeneral } = useTranslation("general")
-  const empty = () => ({
+  const empty = () => item ? ({
+    type: item.type,
+    walletId: item.walletId,
+    toWalletId: item.toWalletId ?? "",
+    categoryId: item.categoryId ?? "",
+    amount: item.amount,
+    description: item.description,
+    frequency: item.frequency,
+    startDate: item.nextDate,
+    autoPost: item.autoPost,
+  }) : ({
     type: draft?.type ?? ("expense"),
     walletId: draft?.walletId ?? "",
     toWalletId: "",
@@ -67,12 +79,13 @@ export default function RecurringForm({ open, onOpenChange, draft }: {
 
   useEffect(() => {
     if (open) setForm(empty())
-  }, [open])
+  }, [open, item?.id])
 
   const { data: wallets } = useFetch<Wallet[]>("/api/wallets", { queryKey: ["wallets", "list"] })
-  const create = useMutation<Record<string, unknown>, unknown>("/api/recurring", "POST", {
-    invalidates: [["recurring"], ["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]],
-  })
+  const invalidates = [["recurring"], ["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]]
+  const create = useMutation<Record<string, unknown>, unknown>("/api/recurring", "POST", { invalidates })
+  const update = useMutation<Record<string, unknown>, unknown>((data) => `/api/recurring/${String(data.id)}`, "PUT", { invalidates })
+  const saving = create.isPending || update.isPending
 
   const isTransfer = form.type === "transfer"
   const valid = form.walletId && Number(form.amount) > 0 && form.description.trim() && form.startDate &&
@@ -80,12 +93,15 @@ export default function RecurringForm({ open, onOpenChange, draft }: {
 
   const save = async () => {
     try {
-      await create.mutateAsync({
-        ...form,
+      const { startDate, ...rest } = form
+      const body = {
+        ...rest,
         amount: Number(form.amount),
         toWalletId: isTransfer ? form.toWalletId : undefined,
         categoryId: isTransfer ? undefined : form.categoryId,
-      })
+      }
+      if (item) await update.mutateAsync({ ...body, id: item.id, nextDate: startDate })
+      else await create.mutateAsync({ ...body, startDate })
       toast.success(t("saved"))
       onOpenChange(false)
     } catch (error) {
@@ -96,7 +112,7 @@ export default function RecurringForm({ open, onOpenChange, draft }: {
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
       <ModalContent>
-        <ModalHeader><ModalTitle>{t("new")}</ModalTitle></ModalHeader>
+        <ModalHeader><ModalTitle>{item ? t("edit") : t("new")}</ModalTitle></ModalHeader>
         <ModalBody className="max-h-[65vh] space-y-4 overflow-y-auto">
           <Choice
             label={tGeneral("type")}
@@ -126,7 +142,7 @@ export default function RecurringForm({ open, onOpenChange, draft }: {
               options={(["weekly", "monthly", "yearly"] as const).map((f) => ({ value: f, label: t(f) }))}
             />
             <div className="space-y-1.5">
-              <Label>{t("first_date")}</Label>
+              <Label>{item ? t("next_date") : t("first_date")}</Label>
               <DatePicker
                 value={DateTime.fromISO(form.startDate).toJSDate()}
                 onChange={(picked) => picked && set({ startDate: DateTime.fromJSDate(picked).toISODate()! })}
@@ -145,7 +161,7 @@ export default function RecurringForm({ open, onOpenChange, draft }: {
         </ModalBody>
         <ModalFooter className="flex flex-row justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>{tGeneral("cancel")}</Button>
-          <LoadingButton onClick={() => void save()} loading={create.isPending} disabled={!valid || create.isPending}>{tGeneral("save")}</LoadingButton>
+          <LoadingButton onClick={() => void save()} loading={saving} disabled={!valid || saving}>{tGeneral("save")}</LoadingButton>
         </ModalFooter>
       </ModalContent>
     </Modal>

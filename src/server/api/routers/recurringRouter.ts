@@ -9,7 +9,7 @@ import { categories } from "@/server/db/category";
 import { recurring } from "@/server/db/recurring";
 import { wallets } from "@/server/db/wallet";
 import { authenticated, type AuthVariables, getUserData } from "../authenticate";
-import { getTimeZone } from "../services/digest";
+import { getTimeZone, lockLedger } from "../services/digest";
 import { handleOccurrence, postDue, today } from "../services/recurring";
 
 const recurringRouter = new Hono<AuthVariables>();
@@ -35,7 +35,7 @@ recurringRouter.get("/", authenticated, async (c) => {
   })));
 });
 
-recurringRouter.post("/", authenticated, zValidator("json", z.object({
+const fields = z.object({
   walletId: z.string(),
   toWalletId: z.string().optional(),
   categoryId: z.string().optional(),
@@ -43,47 +43,86 @@ recurringRouter.post("/", authenticated, zValidator("json", z.object({
   amount,
   description: z.string().trim().min(1).max(255),
   frequency: z.enum(["weekly", "monthly", "yearly"]),
-  startDate: day,
   autoPost: z.boolean(),
-})), async (c) => {
-  const { user } = await getUserData(c);
-  const input = c.req.valid("json");
-  const isTransfer = input.type === "transfer";
+});
+type Fields = z.infer<typeof fields>;
 
-  // Past occurrences of an automatic rule are all posted at once, so the start can't be far back
-  const now = today(await getTimeZone(user.id));
+/** Checks the wallets, category and date a rule points to; the same for a new rule and an edited one. */
+async function check(userId: string, input: Fields, date: string) {
+  // Past occurrences of an automatic rule are all posted at once, so the date can't be far back
+  const now = today(await getTimeZone(userId));
   const earliest = DateTime.fromISO(now).minus({ years: 1 }).toISODate()!;
   const latest = DateTime.fromISO(now).plus({ years: 10 }).toISODate()!;
-  if (input.startDate < earliest || input.startDate > latest) {
-    throw new HTTPException(400, { message: "Choose a start date within the last year." });
+  if (date < earliest || date > latest) {
+    throw new HTTPException(400, { message: "Choose a date within the last year." });
   }
 
+  const isTransfer = input.type === "transfer";
   if (isTransfer && (!input.toWalletId || input.toWalletId === input.walletId)) {
     throw new HTTPException(400, { message: "Choose a different destination wallet." });
   }
   const walletIds = isTransfer ? [input.walletId, input.toWalletId!] : [input.walletId];
   const found = await db.select({ id: wallets.id }).from(wallets)
-    .where(and(eq(wallets.userId, user.id), inArray(wallets.id, walletIds), isNull(wallets.archivedAt)));
+    .where(and(eq(wallets.userId, userId), inArray(wallets.id, walletIds), isNull(wallets.archivedAt)));
   if (found.length !== walletIds.length) throw new HTTPException(404, { message: "We couldn't find that wallet." });
 
   if (!isTransfer) {
     const category = input.categoryId
-      ? await db.query.categories.findFirst({ where: and(eq(categories.id, input.categoryId), eq(categories.createdBy, user.id)) })
+      ? await db.query.categories.findFirst({ where: and(eq(categories.id, input.categoryId), eq(categories.createdBy, userId)) })
       : undefined;
     if (category?.type !== input.type) throw new HTTPException(400, { message: "Choose a category." });
   }
+}
+
+const values = (input: Fields) => ({
+  walletId: input.walletId,
+  type: input.type,
+  amount: String(input.amount),
+  description: input.description,
+  frequency: input.frequency,
+  autoPost: input.autoPost,
+  toWalletId: input.type === "transfer" ? input.toWalletId : null,
+  categoryId: input.type === "transfer" ? null : input.categoryId,
+});
+
+recurringRouter.post("/", authenticated, zValidator("json", fields.extend({ startDate: day })), async (c) => {
+  const { user } = await getUserData(c);
+  const input = c.req.valid("json");
+  await check(user.id, input, input.startDate);
 
   const [rule] = await db.insert(recurring).values({
-    ...input,
+    ...values(input),
     userId: user.id,
-    amount: String(input.amount),
-    toWalletId: isTransfer ? input.toWalletId : null,
-    categoryId: isTransfer ? null : input.categoryId,
+    startDate: input.startDate,
     nextDate: input.startDate,
   }).returning();
 
   await postDue(user.id);
   return c.json(rule);
+});
+
+// Changes apply from the next occurrence on; what was already added stays as it is.
+recurringRouter.put("/:id", authenticated, zValidator("json", fields.extend({ nextDate: day })), async (c) => {
+  const { user } = await getUserData(c);
+  const input = c.req.valid("json");
+  await check(user.id, input, input.nextDate);
+
+  const updated = await db.transaction(async (tx) => {
+    await lockLedger(tx, user.id);
+    const [rule] = await tx.select().from(recurring).where(and(eq(recurring.id, c.req.param("id")), eq(recurring.userId, user.id)));
+    if (!rule) return null;
+    // A new date or frequency starts the schedule over from that date
+    const moved = input.nextDate !== rule.nextDate || input.frequency !== rule.frequency;
+    const [row] = await tx.update(recurring)
+      .set({ ...values(input), ...(moved ? { startDate: input.nextDate, occurrences: 0, nextDate: input.nextDate } : {}) })
+      .where(eq(recurring.id, rule.id))
+      .returning();
+    return row;
+  });
+  if (!updated) throw new HTTPException(404, { message: "We couldn't find that item." });
+
+  await postDue(user.id);
+  return c.json(updated);
 });
 
 recurringRouter.post("/:id/confirm", authenticated, zValidator("json", z.object({ date: day, amount: amount.optional() })), async (c) => {
