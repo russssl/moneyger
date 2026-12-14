@@ -1,0 +1,56 @@
+# The simplest working install: the app, Postgres and Redis.
+# Copy .env.example to .env and fill in AUTH_SECRET, POSTGRES_USER, POSTGRES_PASSWORD,
+# POSTGRES_DB and PUBLIC_APP_URL, then run: docker compose -f docker-compose.prod.example.yml up -d
+# The app is at http://localhost:3000. Put your own reverse proxy in front of it for HTTPS.
+services:
+  app:
+    image: ghcr.io/russssl/moneyger:latest
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_SSL: false
+      REDIS_URL: redis://redis:6379
+      # Nothing sits in front of the app here. Raise to 1 behind a reverse proxy.
+      TRUSTED_PROXY_HOPS: 0
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:

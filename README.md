@@ -1,21 +1,31 @@
-# moneyger
+<h1 align="center">moneyger</h1>
 
-A finance app I'm making for myself. It changes a lot, so things will break.
+<p align="center">
+  A self-hosted finance app that cares more about where your money <em>will be</em> than where it went.<br>
+  I'm building it for myself, so it changes a lot and things will break.
+</p>
+
+<p align="center">
+  <a href="#timeline">Timeline</a> ·
+  <a href="#wishlist">Wishlist</a> ·
+  <a href="#statistics">Statistics</a> ·
+  <a href="#running-it">Run it</a> ·
+  <a href="#license">License</a>
+</p>
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
 You make wallets, put transactions in them, and look at where the money went. Wallets can be in different currencies and the totals are shown in your main one. Each transaction keeps the exchange rate from the day it was added, so old numbers don't move when rates do.
 
-Beyond that:
+What else is in there:
 
-- expenses, income and transfers, with your own categories. One purchase can be split across categories.
-- recurring payments, which post themselves on the day or wait until you confirm
-- monthly budgets per category, and savings wallets with a goal
-- a timeline that guesses where each wallet will be in 1, 3 or 6 months, and how much you can spend until payday
-- a wishlist that shows when you could afford each thing
-- a statistics page
-- CSV export and import
-- it installs to a phone's home screen
+- Expenses, income and transfers, with your own categories. One purchase can be split across several.
+- Recurring payments that post themselves on the day, or wait for you to confirm.
+- Monthly budgets per category, and savings wallets with a goal.
+- A [timeline](#timeline) that guesses where each wallet will be in 1, 3 or 6 months, and how much you can spend until payday.
+- A [wishlist](#wishlist) that shows when you could afford each thing.
+- CSV export and import, with an optional passphrase to encrypt the file.
+- It installs to a phone's home screen, and `E`, `I` and `T` open the add form on desktop.
 
 ## Timeline
 
@@ -27,24 +37,33 @@ It takes your recurring payments and how you've spent over the last weeks and dr
 
 ## Wishlist
 
-Add things you want with a price, how much you want them, and optionally a date you want them by. Items are planned one after another, so buying the first one comes off the money before the next is checked. Each bar shows when it's likely affordable and when it's safe (even if spending goes worse than usual). If you set a date and you won't make it, it tells you how much to put aside each month. "Try it" puts an item into the timeline's what-if, and the check mark opens the expense form with it filled in.
+Add things you want with a price, how much you want them, and optionally a date you want them by. Items are planned one after another, so buying the first one comes off the money before the next is checked.
+
+Each bar shows when an item is likely affordable and when it's safe, meaning even if spending goes worse than usual. If you set a date and you won't make it, it tells you how much to put aside each month.
+
+"Try it" puts an item into the timeline's what-if. The check mark opens the expense form with it filled in.
 
 ![Wishlist](docs/screenshots/wishlist.png)
 
 ## Statistics
 
+Spending by category and month, cash flow, net worth and budget history, for any wallet and date range.
+
 ![Statistics](docs/screenshots/statistics.png)
 
-On a phone:
+## On a phone
 
 <p>
-  <img src="docs/screenshots/phone-dashboard.png" alt="Dashboard on a phone" width="300">
-  <img src="docs/screenshots/phone-timeline.png" alt="Timeline on a phone" width="300">
+  <img src="docs/screenshots/phone-dashboard.png" alt="Dashboard on a phone" width="280">
+  <img src="docs/screenshots/phone-timeline.png" alt="Timeline on a phone" width="280">
 </p>
 
 ## Not there yet
 
-No bank sync, you type things in. No offline mode. No automated tests. The CSV export doesn't include budgets or recurring payments.
+- No bank sync. You type things in.
+- No offline mode.
+- No automated tests.
+- The CSV export leaves out budgets, recurring payments and the wishlist.
 
 ## Running it
 
@@ -98,10 +117,21 @@ pnpm dev
 
 ## Optional settings
 
-- **Exchange rates:** come from [fxratesapi.com](https://fxratesapi.com), which answers without a key at a lower limit; set `EXCHANGE_RATE_API_KEY` for the higher one. Using more than one currency needs the provider to be reachable. `SUPPORTED_CURRENCIES` limits which ones are offered and fetched. The free plan is enough, no subscription needed: all rates come in one request, cached for a day, and historical data is never fetched.
-- **Sign-in:** email and password, passkeys and two-factor are built in. GitHub and Google need their client ID and secret. Any OpenID Connect provider works with `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. An OIDC sign-in joins an existing account with the same email only if the provider marks the email verified; set `OIDC_TRUST_EMAIL=true` to skip that check for a provider whose users can't choose their own address.
-- **Email:** the `SMTP_*` variables, for verification and account emails.
+**Exchange rates** come from [fxratesapi.com](https://fxratesapi.com). It answers without a key at a lower limit; set `EXCHANGE_RATE_API_KEY` for the higher one. The free plan is enough: all rates come in one request, are cached for a day, and historical data is never fetched. Using more than one currency needs the provider to be reachable. `SUPPORTED_CURRENCIES` limits which ones are offered and fetched.
+
+**Sign-in** has email and password, passkeys and two-factor built in.
+- GitHub and Google need their client ID and secret.
+- Any OpenID Connect provider works with `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`.
+- An OIDC sign-in joins an existing account with the same email only if the provider marks the email verified. Set `OIDC_TRUST_EMAIL=true` to skip that check for a provider whose users can't choose their own address.
+
+**Email** uses the `SMTP_*` variables, for verification and account emails.
 
 ## Built with
 
 React, TanStack Router and Query, Tailwind and Recharts on the front. Hono, Drizzle and Postgres behind it, Redis for caching rates, Better Auth for accounts.
+
+## License
+
+[AGPL-3.0](LICENSE). You can use it, change it and share it, for yourself or for others. If you run a modified version as a service for other people, you have to publish your changes under the same license.
+
+The name "moneyger" and the logo are not covered by the license. If you fork it, use your own.
