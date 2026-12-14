@@ -20,20 +20,25 @@ class CurrencyApi {
     this.apiKey = apiKey;
   }
 
-  async getMonthlyQuota() {
+  // One counter per calendar month (UTC), so the allowance starts over each month
+  monthKey() {
+    return `exchange_rate_quota_monthly:${new Date().toISOString().slice(0, 7)}`;
+  }
+
+  async getMonthlyQuota(): Promise<{ requests_remaining: number }> {
     const cache = await redis();
-    const raw = await cache.get("exchange_rate_quota_monthly");
+    const raw = await cache.get(this.monthKey());
     if (raw) {
-      return JSON.parse(raw);
+      return JSON.parse(raw) as { requests_remaining: number };
     }
     // Initialize with 1000 requests per month
-    return { requests_remaining: 1000, reset_date: new Date().toISOString() };
+    return { requests_remaining: 1000 };
   }
 
   async setMonthlyQuota(quota: number) {
     const cache = await redis();
-    const quotaData = { requests_remaining: quota, reset_date: new Date().toISOString() };
-    await cache.set("exchange_rate_quota_monthly", JSON.stringify(quotaData));
+    // Outlives the month by a few days, then disappears
+    await cache.setEx(this.monthKey(), 35 * 24 * 60 * 60, JSON.stringify({ requests_remaining: quota }));
   }
 
   async getHourlyQuota() {
@@ -73,16 +78,20 @@ class CurrencyApi {
       return null;
     }
 
-    if (!this.url || !this.apiKey) {
-      throw new Error("URL and API key are required");
+    if (!this.url) {
+      throw new Error("EXCHANGE_RATE_URL is required");
     }
 
     try {
       const symbols = env.SUPPORTED_CURRENCIES.join(",");
-      const res = await fetch(`${this.url}/latest?base=${currency}&symbols=${symbols}`, {
-        headers: {
-          "Authorization": `Bearer ${this.apiKey}`,
-        },
+      const url = new URL("latest", this.url.endsWith("/") ? this.url : `${this.url}/`);
+      url.searchParams.set("base", currency);
+      url.searchParams.set("symbols", symbols);
+      const res = await fetch(url, {
+        // The key is optional: the default provider also answers without one, at a lower limit
+        headers: this.apiKey ? { "Authorization": `Bearer ${this.apiKey}` } : {},
+        // A slow provider must not hold up the requests that need a rate
+        signal: AbortSignal.timeout(10_000),
       });
       
       if (!res.ok) {

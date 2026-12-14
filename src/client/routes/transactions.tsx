@@ -1,6 +1,6 @@
 
 import WalletSelect from "@/client/components/wallets/wallet-select";
-import { useCallback } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { createFileRoute, useNavigate, useLocation } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import { useFetch } from "@/client/hooks/use-api"
@@ -13,6 +13,7 @@ import { Skeleton } from "@/client/components/ui/skeleton"
 import { ErrorAlert } from "@/client/components/common/error-alert"
 import PagesHeader from "@/client/components/layout/pages-header"
 import DatePicker from "@/client/components/common/date-picker"
+import { Label } from "@/client/components/ui/label"
 import { Button } from "@/client/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/client/components/ui/select"
 import { Input } from "@/client/components/ui/input"
@@ -77,6 +78,15 @@ function TransactionsPage() {
     [location.pathname, navigate, searchParams]
   )
 
+  // The search box updates the URL (and so the query) once typing pauses, not on every key
+  const [descriptionInput, setDescriptionInput] = useState(description)
+  useEffect(() => setDescriptionInput(description), [description])
+  useEffect(() => {
+    if (descriptionInput === description) return
+    const timer = setTimeout(() => updateParams({ description: descriptionInput || undefined }), 300)
+    return () => clearTimeout(timer)
+  }, [descriptionInput])
+
   const { data: wallets } = useFetch<Wallet[]>("/api/wallets", { queryKey: ["wallets", "list"] })
   const walletOptions = Array.isArray(wallets) ? wallets : []
 
@@ -117,8 +127,8 @@ function TransactionsPage() {
                   onSelect={(v) => updateParams({ walletId: v === "all" ? undefined : v })}
                 />
               </div>
-              <div className="min-w-0">
-                <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("date")}</label>
+              <div className="min-w-0 space-y-1.5">
+                <Label>{tGeneral("date")}</Label>
                 <div className="flex gap-1.5 items-center">
                   <div className="min-w-0 flex-1">
                     <DatePicker
@@ -134,8 +144,8 @@ function TransactionsPage() {
                   )}
                 </div>
               </div>
-              <div className="min-w-0">
-                <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("type")}</label>
+              <div className="min-w-0 space-y-1.5">
+                <Label>{tGeneral("type")}</Label>
                 <Select value={type || "all"} onValueChange={(v) => updateParams({ type: v === "all" ? undefined : v })}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder={tGeneral("type")} />
@@ -148,12 +158,12 @@ function TransactionsPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="min-w-0">
-                <label className="block text-sm font-medium text-muted-foreground mb-1">{tGeneral("description")}</label>
+              <div className="min-w-0 space-y-1.5">
+                <Label>{tGeneral("description")}</Label>
                 <Input
                   placeholder={tGeneral("enter_description")}
-                  value={description}
-                  onChange={(e) => updateParams({ description: e.target.value || undefined })}
+                  value={descriptionInput}
+                  onChange={(e) => setDescriptionInput(e.target.value)}
                   className="w-full"
                 />
               </div>

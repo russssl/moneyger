@@ -52,7 +52,8 @@ userRouter.post("/setPassword", authenticated, createRateLimiter("sensitive"), z
 });
 
 userRouter.post("/", authenticated, zValidator("json", z.object({
-  currency: z.string().optional().refine((v) => !v || env.SUPPORTED_CURRENCIES.includes(v), { message: `Currency must be one of: ${env.SUPPORTED_CURRENCIES.join(", ")}` }),
+  // Can't be cleared: every total is kept in the main currency
+  currency: z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), { message: `Currency must be one of: ${env.SUPPORTED_CURRENCIES.join(", ")}` }).optional(),
   timezone: z.string().refine(isTimeZone, "Unknown time zone").optional(),
   payday: z.number().int().min(1).max(31).nullable().optional(),
 })), async (c) => {

@@ -1,5 +1,5 @@
 import type * as React from "react"
-import { LayoutDashboard, PiggyBank, ReceiptText, BarChart3, Repeat, Target, Waypoints } from "lucide-react"
+import { LayoutDashboard, Gift, PiggyBank, ReceiptText, BarChart3, Repeat, Target, Waypoints } from "lucide-react"
 import { NavMain } from "@/client/components/layout/nav-main"
 import { NavUser } from "@/client/components/layout/nav-user"
 import AppLogo from "@/client/components/layout/app-logo"
@@ -48,6 +48,12 @@ const data = {
       title: "Savings",
       url: "/savings",
       icon: PiggyBank,
+      isActive: false,
+    },
+    {
+      title: "Wishlist",
+      url: "/wishlist",
+      icon: Gift,
       isActive: false,
     },
     {

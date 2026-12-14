@@ -65,6 +65,7 @@ export default function ActiveSessions() {
   const [revokingToken, setRevokingToken] = useState<string | null>(null)
   const [confirmToken, setConfirmToken] = useState<string | null>(null)
   const [confirmAll, setConfirmAll] = useState(false)
+  const [showAll, setShowAll] = useState(false)
 
   const currentToken = (sessionData?.session as unknown as { token?: string })?.token
   const currentCreatedAt = sessionData?.session?.createdAt ? new Date(sessionData.session.createdAt) : null
@@ -142,6 +143,7 @@ export default function ActiveSessions() {
 
   const sessions = data ?? []
   const otherSessions = sessions.filter((s) => s.token !== currentToken)
+  const ordered = [...sessions.filter((s) => s.token === currentToken), ...otherSessions]
 
   return (
     <>
@@ -182,7 +184,7 @@ export default function ActiveSessions() {
           ) : (
             <>
               <div className="space-y-2">
-                {sessions.map((s) => {
+                {(showAll ? ordered : ordered.slice(0, 5)).map((s) => {
                   const isCurrent = s.token === currentToken
                   const created = new Date(s.createdAt)
                   return (
@@ -218,6 +220,12 @@ export default function ActiveSessions() {
                   )
                 })}
               </div>
+
+              {ordered.length > 5 && (
+                <Button variant="ghost" size="sm" className="w-full" onClick={() => setShowAll((v) => !v)}>
+                  {showAll ? t("show_fewer_sessions") : t("show_all_sessions", { count: ordered.length })}
+                </Button>
+              )}
 
               {otherSessions.length > 0 && (
                 <Button

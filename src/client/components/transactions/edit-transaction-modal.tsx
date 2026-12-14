@@ -2,7 +2,7 @@ import {
   Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle,
 } from "@/client/components/common/modal";
 import { Button } from "@/client/components/ui/button";
-import { Input } from "@/client/components/ui/input";
+import DescriptionInput from "./description-input";
 import { Label } from "@/client/components/ui/label";
 import DatePicker from "@/client/components/common/date-picker";
 import { useReducer, useEffect } from "react";
@@ -33,6 +33,8 @@ interface EditTransactionModalProps {
   defaultTab?: TransactionType;
   /** Edit this one instead of adding. Its type and wallets stay as they are. */
   transaction?: TransactionWithCategory;
+  /** Values to start a new one with */
+  draft?: { description: string; amount?: number; walletId: string; categoryId?: string | null };
 }
 
 type State = {
@@ -90,6 +92,7 @@ export default function EditTransactionModal({
   onSave,
   defaultTab = "expense",
   transaction,
+  draft,
 }: EditTransactionModalProps) {
   const { t, i18n } = useTranslation("finances");
   const { t: tService } = useTranslation("service");
@@ -109,7 +112,7 @@ export default function EditTransactionModal({
 
   const { data: walletsData, isLoading: isLoadingWallets } = useFetch<WalletType[]>(open ? "/api/wallets" : null, { queryKey: ["wallets", "list"] });
   const createTransaction = useMutation<any, NewTransaction>("/api/transactions", "POST", {
-    invalidates: [["budgets"], ["transactions"], ["wallets"], ["wallets", "full"], ["stats", "net-worth"], ["stats"]],
+    invalidates: [["budgets"], ["transactions"], ["wallets"], ["wallets", "full"], ["stats", "net-worth"], ["stats"], ["forecast"]],
   });
   const updateTransaction = useMutation<Record<string, unknown>, unknown>(() => `/api/transactions/${transaction?.id}`, "POST", {
     invalidates: [["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]],
@@ -133,8 +136,12 @@ export default function EditTransactionModal({
   const { data: exchangeRateData } = useFetch<{ rate: number; timestamp: number; isStale: boolean }>(shouldFetchExchangeRate ? `/api/wallets/exchange-rate?from=${fromCurrencyCode}&to=${toCurrencyCode}` : null);
   const { rate, timestamp, isStale } = exchangeRateData ?? { rate: 1, timestamp: 0, isStale: false };
   useEffect(() => {
-    dispatch({ type: "reset", payload: open && transaction ? stateOf(transaction) : initialState(defaultTab) });
-  }, [open, defaultTab, transaction]);
+    const blank = initialState(defaultTab);
+    dispatch({
+      type: "reset",
+      payload: open && transaction ? stateOf(transaction) : draft ? { ...blank, description: draft.description, amount: draft.amount === undefined ? "" : String(draft.amount), selectedFirstWallet: draft.walletId, selectedCategory: draft.categoryId ?? undefined } : blank,
+    });
+  }, [open, defaultTab, transaction, draft?.description, draft?.amount, draft?.walletId, draft?.categoryId]);
 
   // Most entries go to the same wallet as the one before
   useEffect(() => {
@@ -182,6 +189,7 @@ export default function EditTransactionModal({
           onSave?.(result);
           onOpenChange(false);
         },
+        onError: (error) => toast.error(error.message),
       }
     );
   };
@@ -302,7 +310,7 @@ export default function EditTransactionModal({
                   {transactionType === "transfer" && selectedFirstWallet && selectedSecondWallet && rate !== 1 && (
                     <div className="border-l-2 border-foreground py-1 pl-3 font-mono text-sm">
                       <p>
-                        {`1 ${fromCurrencyCode} = ${rate} ${toCurrencyCode}`}
+                        {`1 ${fromCurrencyCode} = ${Number(rate.toPrecision(6))} ${toCurrencyCode}`}
                       </p>
                       {amount > 0 && (
                         <p>
@@ -333,11 +341,17 @@ export default function EditTransactionModal({
                   )}
                   <div className="min-w-0">
                     <Label>{tGeneral("description")}</Label>
-                    <Input
+                    <DescriptionInput
+                      type={transactionType}
+                      suggest={!editing && transactionType !== "transfer"}
                       placeholder={tGeneral("enter_description")}
                       value={description}
-                      onChange={(e) => dispatch({ type: "set", field: "description", value: e.target.value })}
-                      className="w-full"
+                      onChange={(value) => dispatch({ type: "set", field: "description", value })}
+                      onPick={(picked) => {
+                        dispatch({ type: "set", field: "description", value: picked.description });
+                        if (wallets.some((w) => w.id === picked.walletId)) dispatch({ type: "set", field: "selectedFirstWallet", value: picked.walletId });
+                        if (picked.categoryId && !splits) dispatch({ type: "set", field: "selectedCategory", value: picked.categoryId });
+                      }}
                     />
                   </div>
                   {transactionType !== "transfer" && (splits ? (

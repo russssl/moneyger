@@ -3,7 +3,7 @@ export const checkStrength = (pass: string) => {
     { regex: /.{8,}/, text: "character_length" },
     { regex: /[0-9]/, text: "one_number" },
     { regex: /[a-z]/, text: "one_lowercase" },
-    { regex: /[A-Z]/, text: "one_special_character" },
+    { regex: /[A-Z]/, text: "one_uppercase" },
   ];
 
   return requirements.map((req) => ({

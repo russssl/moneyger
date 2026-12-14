@@ -1,14 +1,15 @@
-import { type MiddlewareHandler } from "hono";
+import { type Context, type MiddlewareHandler } from "hono";
 import { type AuthVariables } from "../authenticate";
 import { redis } from "@/server/api/cache/cache";
 import { HTTPException } from "hono/http-exception";
 import { createHash } from "crypto";
 import { recordRateLimitViolation } from "./attackDetection";
+import { clientIp } from "../clientIp";
 
 export interface RateLimitConfig {
   windowMs: number;
   maxRequests: number;
-  keyGenerator?: (c: any) => string;
+  keyGenerator?: (c: Context<AuthVariables>) => string;
   skipSuccessfulRequests?: boolean;
   skipFailedRequests?: boolean;
   onLimitReached?: (identifier: string, path: string) => void;
@@ -20,7 +21,8 @@ export interface RateLimitResult {
   remaining: number;
   reset: number;
   retryAfter?: number;
-  requestTimestamp?: number;
+  /** The member added for this request, so it can be taken back out */
+  requestId?: string;
 }
 const isProduction = process.env.NODE_ENV === "production";
 export const RATE_LIMITS = {
@@ -42,27 +44,10 @@ export const RATE_LIMITS = {
   },
 } as const;
 
-function getClientIdentifier(c: any): string {
-  try {
-    const user = c.get("user");
-    if (user?.id) {
-      return `user:${user.id}`;
-    }
-  } catch {
-    // User not available, fall through to IP
-  }
-  
-  const forwarded = c.req.header("x-forwarded-for");
-  const realIp = c.req.header("x-real-ip");
-  const cfConnectingIp = c.req.header("cf-connecting-ip");
-  const ip = forwarded?.split(",")[0]?.trim() || 
-             realIp || 
-             cfConnectingIp || 
-             "unknown";
-  
-  const sanitizedIp = ip.replace(/[^a-fA-F0-9.:]/g, "");
-  
-  return `ip:${sanitizedIp}`;
+function getClientIdentifier(c: Context<AuthVariables>): string {
+  const user = c.get("user");
+  if (user?.id) return `user:${user.id}`;
+  return `ip:${clientIp(c)}`;
 }
 
 function generateKey(identifier: string, path: string, method: string): string {
@@ -136,7 +121,7 @@ export async function checkRateLimit(
             limit: maxRequests,
             remaining: second,
             reset: Math.ceil((now + windowMs) / 1000),
-            requestTimestamp: now,
+            requestId,
           };
         }
       } catch {
@@ -174,7 +159,7 @@ export async function checkRateLimit(
       limit: maxRequests,
       remaining: maxRequests - count - 1,
       reset: Math.ceil((now + windowMs) / 1000),
-      requestTimestamp: now,
+      requestId,
     };
   } catch (error) {
     console.error("Rate limit check error:", error);
@@ -198,88 +183,46 @@ export function rateLimit(config: RateLimitConfig): MiddlewareHandler<AuthVariab
     const method = c.req.method;
     const key = generateKey(identifier, path, method);
 
-    let requestTimestamp: number | undefined;
-    let shouldRemoveRequest = false;
-
+    // Only the Redis check is guarded here: errors from the route itself must not look like an outage
+    let result: RateLimitResult;
     try {
-      const result = await checkRateLimit(
-        key,
-        config.windowMs,
-        config.maxRequests
-      );
-
-      requestTimestamp = result.requestTimestamp;
-
-      c.header("X-RateLimit-Limit", result.limit.toString());
-      c.header("X-RateLimit-Remaining", Math.max(0, result.remaining).toString());
-      c.header("X-RateLimit-Reset", result.reset.toString());
-
-      if (result.retryAfter !== undefined && result.retryAfter > 0) {
-        if (result.retryAfter) {
-          c.header("Retry-After", result.retryAfter.toString());
-        }
-
-        void recordRateLimitViolation(identifier);
-
-        if (config.onLimitReached) {
-          config.onLimitReached(identifier, path);
-        }
-
-        console.warn(`Rate limit exceeded: ${identifier} on ${method} ${path}`);
-
-        throw new HTTPException(429, {
-          message: `Rate limit exceeded. Please try again in ${result.retryAfter || 1} seconds.`,
-        });
-      }
-
-      await next();
-
-      if (config.skipSuccessfulRequests && c.res.status >= 200 && c.res.status < 300) {
-        shouldRemoveRequest = true;
-      }
+      result = await checkRateLimit(key, config.windowMs, config.maxRequests);
     } catch (error) {
-      if (error instanceof Error && (
-        error.message.includes("connect") ||
-        error.message.includes("ECONNREFUSED") ||
-        error.message.includes("Redis")
-      )) {
-        if (config.skipIfRedisUnavailable) {
-          console.warn(`[RateLimit] Redis unavailable, skipping rate limit check for ${path}`);
-          await next();
-          return;
-        } else {
-          throw new HTTPException(503, {
-            message: "Rate limiting service is temporarily unavailable. Please try again later.",
-          });
-        }
+      if (config.skipIfRedisUnavailable) {
+        console.warn(`[RateLimit] Redis unavailable, skipping rate limit check for ${path}:`, error instanceof Error ? error.message : error);
+        await next();
+        return;
       }
+      throw new HTTPException(503, {
+        message: "Rate limiting service is temporarily unavailable. Please try again later.",
+      });
+    }
 
-      if (config.skipFailedRequests && error instanceof HTTPException && error.status !== 429) {
-        shouldRemoveRequest = true;
-      }
+    c.header("X-RateLimit-Limit", result.limit.toString());
+    c.header("X-RateLimit-Remaining", Math.max(0, result.remaining).toString());
+    c.header("X-RateLimit-Reset", result.reset.toString());
 
-      if (error instanceof HTTPException && error.status === 429) {
-        throw error;
-      }
+    if (result.retryAfter !== undefined && result.retryAfter > 0) {
+      c.header("Retry-After", result.retryAfter.toString());
+      void recordRateLimitViolation(identifier);
+      config.onLimitReached?.(identifier, path);
+      console.warn(`Rate limit exceeded: ${identifier} on ${method} ${path}`);
+      throw new HTTPException(429, {
+        message: `Rate limit exceeded. Please try again in ${result.retryAfter} seconds.`,
+      });
+    }
 
-      if (shouldRemoveRequest && requestTimestamp) {
-        try {
-          const client = await redis();
-          await client.zRem(key, requestTimestamp.toString());
-        } catch (redisError) {
-          console.error("Failed to remove request from rate limit:", redisError);
-        }
-      }
+    await next();
 
-      throw error;
-    } finally {
-      if (shouldRemoveRequest && requestTimestamp) {
-        try {
-          const client = await redis();
-          await client.zRem(key, requestTimestamp.toString());
-        } catch (redisError) {
-          console.error("Failed to remove request from rate limit:", redisError);
-        }
+    // Hono turns route errors into responses, so the outcome is read from the status
+    const succeeded = c.res.status >= 200 && c.res.status < 300;
+    const failed = c.res.status >= 400 && c.res.status !== 429;
+    if (result.requestId && ((config.skipSuccessfulRequests && succeeded) || (config.skipFailedRequests && failed))) {
+      try {
+        const client = await redis();
+        await client.zRem(key, result.requestId);
+      } catch (redisError) {
+        console.error("Failed to remove request from rate limit:", redisError);
       }
     }
   };

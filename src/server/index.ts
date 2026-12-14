@@ -3,7 +3,9 @@ import { serveStatic } from "@hono/node-server/serve-static"
 import { Hono } from "hono"
 import { cors } from "hono/cors"
 import { auth } from "@/server/lib/auth"
-import { type AuthVariables } from "@/server/api/authenticate"
+import { type AuthVariables, identify } from "@/server/api/authenticate"
+import { clientIp } from "@/server/api/clientIp"
+import { bodyLimit } from "hono/body-limit"
 import userRouter from "@/server/api/routers/userRouter"
 import walletsRouter from "@/server/api/routers/walletsRouter"
 import transactionsRouter from "@/server/api/routers/transactionsRouter"
@@ -13,6 +15,8 @@ import savingsRouter from "@/server/api/routers/savingsRouter"
 import digestRouter from "@/server/api/routers/digestRouter"
 import recurringRouter from "@/server/api/routers/recurringRouter"
 import budgetsRouter from "@/server/api/routers/budgetsRouter"
+import wishlistRouter from "./api/routers/wishlistRouter"
+import dataRouter from "./api/routers/dataRouter"
 import forecastRouter from "@/server/api/routers/forecastRouter"
 import { postDueEveryHour } from "@/server/api/services/recurring"
 import { HTTPException } from "hono/http-exception"
@@ -58,12 +62,7 @@ app.use("*", cors({
 
 // Attack detection - per-IP block (not global)
 app.use("*", async (c, next) => {
-  const forwarded = c.req.header("x-forwarded-for")
-  const realIp = c.req.header("x-real-ip")
-  const cfConnectingIp = c.req.header("cf-connecting-ip")
-  const ip = forwarded?.split(",")[0]?.trim() || realIp || cfConnectingIp || "unknown"
-  const identifier = `ip:${ip.replace(/[^a-fA-F0-9.:]/g, "")}`
-  const underAttack = await isUnderAttack(identifier)
+  const underAttack = await isUnderAttack(`ip:${clientIp(c)}`)
   if (underAttack) {
     const path = new URL(c.req.url).pathname
     if (path === "/api/healthcheck") {
@@ -154,13 +153,8 @@ app.get("/api/auth/get-session", createRateLimiter("public"), (c) => auth.handle
 // Auth handler with rate limiting
 app.on(["GET", "POST", "PUT", "DELETE"], "/api/auth/*", rateLimit({
   ...RATE_LIMITS.auth,
-  keyGenerator: (c) => {
-    const forwarded = c.req.header("x-forwarded-for")
-    const realIp = c.req.header("x-real-ip")
-    const cfConnectingIp = c.req.header("cf-connecting-ip")
-    const ip = forwarded?.split(",")[0]?.trim() || realIp || cfConnectingIp || "unknown"
-    return `auth:ip:${ip}`
-  },
+  // The same identifier the attack check above uses, so repeated violations here block the IP
+  keyGenerator: (c) => `ip:${clientIp(c)}`,
   skipIfRedisUnavailable: false,
   onLimitReached: (identifier, path) => {
     console.warn(`Auth rate limit exceeded: ${identifier} on ${path}`)
@@ -169,17 +163,18 @@ app.on(["GET", "POST", "PUT", "DELETE"], "/api/auth/*", rateLimit({
   return auth.handler(c.req.raw)
 })
 
-// Apply authenticated rate limiting to API routes
-app.use("/api/stats/*", createRateLimiter("authenticated"))
-app.use("/api/user/*", createRateLimiter("authenticated"))
-app.use("/api/wallets/*", createRateLimiter("authenticated"))
-app.use("/api/transactions/*", createRateLimiter("authenticated"))
-app.use("/api/savings/*", createRateLimiter("authenticated"))
-app.use("/api/categories/*", createRateLimiter("authenticated"))
-app.use("/api/digests/*", createRateLimiter("authenticated"))
-app.use("/api/recurring/*", createRateLimiter("authenticated"))
-app.use("/api/budgets/*", createRateLimiter("authenticated"))
-app.use("/api/forecast/*", createRateLimiter("authenticated"))
+// Request bodies: small JSON everywhere, except the data import (its CSV is capped at 10 MB of text)
+const IMPORT_PATH = "/api/data/import"
+const importLimit = bodyLimit({ maxSize: 12 * 1024 * 1024, onError: (c) => c.json({ message: "The file is too large." }, 413) })
+const apiLimit = bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ message: "The request is too large." }, 413) })
+
+// Rate limits per signed-in user (per IP when signed out), after the session is known
+const API_ROUTES = ["stats", "user", "wallets", "transactions", "savings", "categories", "digests", "recurring", "budgets", "forecast", "data", "wishlist"]
+for (const route of API_ROUTES) {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- Hono's middleware types carry `any`
+  app.use(`/api/${route}/*`, (c, next) => (new URL(c.req.url).pathname === IMPORT_PATH ? importLimit : apiLimit)(c, next))
+  app.use(`/api/${route}/*`, identify, createRateLimiter("authenticated"))
+}
 
 // Mount API routes
 app.route("/api/stats", statsRouter)
@@ -192,6 +187,8 @@ app.route("/api/digests", digestRouter)
 app.route("/api/recurring", recurringRouter)
 app.route("/api/budgets", budgetsRouter)
 app.route("/api/forecast", forecastRouter)
+app.route("/api/data", dataRouter)
+app.route("/api/wishlist", wishlistRouter)
 
 // Serve static assets in production
 const distDir = join(process.cwd(), "dist")

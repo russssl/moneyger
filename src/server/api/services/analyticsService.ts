@@ -710,12 +710,13 @@ export async function getFinancialHealthIndicators(userId: string, mainCurrency:
   const base = { currency: mainCurrency, requiredMonths: MIN_HEALTH_MONTHS };
   if (complete.length < MIN_HEALTH_MONTHS) return { ...base, history: [] };
 
-  // Midday keeps the calendar date intact when it is read in the user's zone
-  const monthEnd = (month: DateTime) => month.endOf("month").set({ hour: 12 }).toJSDate();
+  // Midday in the user's own zone, so the instant reads back as that calendar day in every zone
+  const localNoon = (month: DateTime, day: number) => DateTime.fromObject({ year: month.year, month: month.month, day, hour: 12 }, { zone }).toJSDate();
+  const monthEnd = (month: DateTime) => localNoon(month, month.daysInMonth!);
   const series = await getIncomeExpenseSeriesFromDigest(
     userId,
     "month",
-    complete[0]!.set({ hour: 12 }).toJSDate(),
+    localNoon(complete[0]!, 1),
     monthEnd(complete[complete.length - 1]!),
     mainCurrency,
     walletId,

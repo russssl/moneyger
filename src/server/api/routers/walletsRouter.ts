@@ -94,7 +94,8 @@ walletsRouter.get("/exchange-rate", authenticated, zValidator("query", z.object(
   const { from, to } = c.req.valid("query");
   const res_exchange_rate = await getCurrentExchangeRate(from, to);
   return c.json({
-    rate: res_exchange_rate.rate.toFixed(2),
+    // Unrounded: small rates (JPY to USD is about 0.0067) would lose most of their value at two decimals
+    rate: res_exchange_rate.rate,
     timestamp: res_exchange_rate.timestamp,
     isStale: res_exchange_rate.isStale,
   });

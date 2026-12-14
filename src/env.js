@@ -54,6 +54,14 @@ export const env = createEnv({
     OIDC_NAME: z.string().default("OIDC"),
     OIDC_ISSUER: z.string().optional(),
     OIDC_SCOPES: z.string().optional(),
+    // Link OIDC sign-ins to existing accounts by email even when the provider doesn't say the email is verified
+    OIDC_TRUST_EMAIL: z
+      .string()
+      .optional()
+      .default("false")
+      .transform((v) => v === "true" || v === "1"),
+    // How many reverse proxies in front of the app append to X-Forwarded-For (0 = none, use the socket address)
+    TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
   },
   clientPrefix: "",
   client: {},
@@ -94,6 +102,8 @@ export const env = createEnv({
     OIDC_NAME: process.env.OIDC_NAME,
     OIDC_ISSUER: process.env.OIDC_ISSUER,
     OIDC_SCOPES: process.env.OIDC_SCOPES,
+    OIDC_TRUST_EMAIL: process.env.OIDC_TRUST_EMAIL,
+    TRUSTED_PROXY_HOPS: process.env.TRUSTED_PROXY_HOPS,
   },
   skipValidation: process.env.CI === "true" || process.env.SKIP_ENV_VALIDATION === "true",
   emptyStringAsUndefined: true,

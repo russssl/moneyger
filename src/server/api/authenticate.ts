@@ -26,19 +26,30 @@ type UserData = {
   url: string;
   params: Record<string, string>;
 }
-export const authenticated: MiddlewareHandler<AuthVariables> = async (c, next) => {
+async function loadSession(c: Context<AuthVariables>) {
+  if (c.get("user")) return true
   // Skip the cookie cache: the summaries follow the stored main currency, so requests must too
   const sessionData = await auth.api.getSession({ headers: c.req.raw.headers, query: { disableCookieCache: true } })
-
-  if (!sessionData) {
-    return c.json({ error: "Unauthorized" }, 401)
-  }
-
+  if (!sessionData) return false
   c.set("user", {
     ...sessionData.user,
     currency: sessionData.user.currency ?? null,
   })
   c.set("session", sessionData.session)
+  return true
+}
+
+/** Requires a session. Reuses one `identify` already loaded for this request. */
+export const authenticated: MiddlewareHandler<AuthVariables> = async (c, next) => {
+  if (!(await loadSession(c))) {
+    return c.json({ error: "Unauthorized" }, 401)
+  }
+  return next()
+}
+
+/** Loads the session when there is one, so later middleware (rate limits) can key on the user. */
+export const identify: MiddlewareHandler<AuthVariables> = async (c, next) => {
+  await loadSession(c)
   return next()
 }
 

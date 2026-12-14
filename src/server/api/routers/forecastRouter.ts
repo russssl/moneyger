@@ -9,6 +9,7 @@ import { recurring } from "@/server/db/recurring";
 import { transactions } from "@/server/db/transaction";
 import { transfers } from "@/server/db/transfer";
 import { user as users } from "@/server/db/user";
+import { wishlist } from "@/server/db/wishlist";
 import { wallets } from "@/server/db/wallet";
 import { authenticated, type AuthVariables, getUserData } from "../authenticate";
 import { getTimeZone, getWalletBalances } from "../services/digest";
@@ -45,7 +46,7 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
   const horizon = Math.round(DateTime.fromISO(end).diff(DateTime.fromISO(today), "days").days);
 
   const localDay = sql<string>`to_char(${localTime(transactions.transaction_date, zone)}, 'YYYY-MM-DD')`;
-  const [owned, balances, rules, past, [first], digests, [profile], convert] = await Promise.all([
+  const [owned, balances, rules, past, [first], digests, [profile], convert, priced] = await Promise.all([
     db.select().from(wallets).where(and(eq(wallets.userId, user.id), isNull(wallets.archivedAt))),
     getWalletBalances(user.id),
     db.select().from(recurring).where(eq(recurring.userId, user.id)),
@@ -75,6 +76,7 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
     }).from(walletDigest).where(and(eq(walletDigest.userId, user.id), gte(walletDigest.day, now.minus({ days: REPLAY_HISTORY_DAYS }).toJSDate()))),
     db.select({ payday: users.payday }).from(users).where(eq(users.id, user.id)),
     getConverter(currency),
+    db.selectDistinct({ currency: wishlist.currency }).from(wishlist).where(eq(wishlist.userId, user.id)),
   ]);
 
   const byId = new Map(owned.map((w) => [w.id, w]));
@@ -168,7 +170,14 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
   const accuracy = [...totals].sort(([a], [b]) => a.localeCompare(b))
     .map(([date, t]) => ({ date, predicted: round(t.predicted), actual: round(t.actual) }));
 
+  // What one unit of each currency in use is worth in the main one, so the page can compare prices with balances
+  const toMain: Record<string, number> = {};
+  for (const code of new Set([currency, ...owned.map((w) => w.currency), ...priced.map((p) => p.currency)])) {
+    try { toMain[code] = convert(1, code); } catch { /* no rate for it */ }
+  }
+
   return c.json({
+    toMain,
     accuracy,
     currency,
     today,
@@ -184,6 +193,7 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
         name: wallet.name,
         currency: wallet.currency,
         goal: Number(wallet.savingAccountGoal ?? 0),
+        isSaving: !!wallet.isSavingAccount,
         history,
         replay: checked.get(wallet.id)!,
         baseline: baseline?.find((b) => b.walletId === wallet.id)?.points.map((p) => p.expected) ?? null,

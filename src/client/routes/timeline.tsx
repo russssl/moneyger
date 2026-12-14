@@ -1,10 +1,12 @@
 import { Headline } from "@/client/components/layout/headline"
 import { Segmented } from "@/client/components/ui/segmented"
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { createFileRoute, Link, Navigate } from "@tanstack/react-router"
-import { Plus, X } from "lucide-react"
+import { useForecast } from "@/client/components/timeline/use-forecast"
+import { asWhatIf, suggestedDate, type WishItem } from "@/client/components/wishlist/math"
+import { useFetch } from "@/client/hooks/use-api"
+import { createFileRoute, Link, Navigate, useLocation, useNavigate } from "@tanstack/react-router"
+import { Check, Plus, X } from "lucide-react"
 import { DateTime } from "luxon"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppLayout } from "@/client/components/app-layout"
 import DatePicker from "@/client/components/common/date-picker"
@@ -43,11 +45,13 @@ function TimelinePage() {
   )
 }
 
-function WhatIfModal({ open, onOpenChange, forecast, onAdd }: {
+function WhatIfModal({ open, onOpenChange, forecast, onAdd, already }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   forecast: Forecast
   onAdd: (item: WhatIf) => void
+  /** Wishlist items already in the what-if list */
+  already: string[]
 }) {
   const { t } = useTranslation("timeline")
   const { t: tGeneral } = useTranslation("general")
@@ -56,9 +60,24 @@ function WhatIfModal({ open, onOpenChange, forecast, onAdd }: {
   const [walletId, setWalletId] = useState(forecast.wallets[0]?.walletId ?? "")
   const [date, setDate] = useState(DateTime.fromISO(forecast.today).plus({ weeks: 2 }).toISODate()!)
   const [direction, setDirection] = useState<"out" | "in">("out")
-  const valid = Number(amount) > 0 && walletId && date > forecast.today
+  const [mode, setMode] = useState<"custom" | "wishlist">("custom")
+  const [picked, setPicked] = useState<string[]>([])
+  const { data: saved } = useFetch<WishItem[]>(open ? "/api/wishlist" : null, { queryKey: ["wishlist"] })
+  const wanted = (saved ?? []).filter((i) => !i.boughtAt)
+  // The server takes at most a billion either way; anything larger would fail the whole forecast
+  const valid = Number(amount) > 0 && Number(amount) <= 1_000_000_000 && walletId && date > forecast.today
+  const chosen = wanted.filter((i) => picked.includes(i.id) && !already.includes(i.id))
 
   const add = () => {
+    if (mode === "wishlist") {
+      for (const item of chosen) {
+        const tried = asWhatIf(forecast, item, date, walletId)
+        if (tried) onAdd(tried)
+      }
+      setPicked([])
+      onOpenChange(false)
+      return
+    }
     if (!valid) return
     onAdd({ walletId, date, amount: Number(amount) * (direction === "out" ? -1 : 1), label: label.trim() || t("what_if") })
     setLabel("")
@@ -71,29 +90,63 @@ function WhatIfModal({ open, onOpenChange, forecast, onAdd }: {
       <ModalContent>
         <ModalHeader><ModalTitle>{t("what_if")}</ModalTitle></ModalHeader>
         <ModalBody className="space-y-4">
-          <div className="grid grid-cols-2 border-b">
-            {(["out", "in"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={direction === value}
-                onClick={() => setDirection(value)}
-                className={cn("-mb-px border-b-2 py-2 text-sm", direction === value ? "border-foreground font-medium" : "border-transparent text-muted-foreground")}
-              >
-                {t(value === "out" ? "i_spend" : "i_receive")}
-              </button>
-            ))}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="what-if-amount">{t("amount")}</Label>
-            <Input id="what-if-amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="what-if-name">{t("label_placeholder")}</Label>
-            <Input id="what-if-name" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={100} />
-          </div>
+          {wanted.length > 0 && (
+            <Segmented
+              value={mode}
+              onChange={setMode}
+              options={[{ value: "custom", label: t("wishlist.type_it") }, { value: "wishlist", label: t("wishlist.title") }]}
+            />
+          )}
+          {mode === "wishlist" ? (
+            <ul className="divide-y divide-border/60 border-y">
+              {wanted.map((item) => {
+                const taken = already.includes(item.id)
+                const on = picked.includes(item.id) && !taken
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={on}
+                      disabled={taken}
+                      onClick={() => setPicked((ids) => (ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id]))}
+                      className="flex w-full items-center gap-3 py-2.5 text-left text-sm disabled:opacity-50"
+                    >
+                      <span className={cn("grid h-4 w-4 shrink-0 place-items-center border", on && "border-foreground bg-foreground text-background")}>{on && <Check className="h-3 w-3" />}</span>
+                      <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                      <span className="shrink-0 font-mono text-muted-foreground">{taken ? t("wishlist.in_what_if") : money(Number(item.price), item.currency)}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 border-b">
+                {(["out", "in"] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={direction === value}
+                    onClick={() => setDirection(value)}
+                    className={cn("-mb-px border-b-2 py-2 text-sm", direction === value ? "border-foreground font-medium" : "border-transparent text-muted-foreground")}
+                  >
+                    {t(value === "out" ? "i_spend" : "i_receive")}
+                  </button>
+                ))}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="what-if-amount">{t("amount")}</Label>
+                <Input id="what-if-amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="what-if-name">{t("label_placeholder")}</Label>
+                <Input id="what-if-name" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={100} />
+              </div>
+            </>
+          )}
           <WalletSelect
-            label={t("wallet")}
+            label={mode === "wishlist" ? t("wishlist.pay_unassigned") : t("wallet")}
             wallets={forecast.wallets.map((w) => ({ id: w.walletId, name: w.name, currency: w.currency }))}
             value={walletId}
             onSelect={setWalletId}
@@ -109,7 +162,7 @@ function WhatIfModal({ open, onOpenChange, forecast, onAdd }: {
         </ModalBody>
         <ModalFooter className="flex flex-row justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>{tGeneral("cancel")}</Button>
-          <Button onClick={add} disabled={!valid}>{t("add")}</Button>
+          <Button onClick={add} disabled={mode === "wishlist" ? !chosen.length : !valid}>{mode === "wishlist" && chosen.length ? `${t("add")} (${chosen.length})` : t("add")}</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -121,21 +174,22 @@ function Timeline() {
   const [months, setMonths] = useState<1 | 3 | 6>(3)
   const [whatIf, setWhatIf] = useState<WhatIf[]>([])
   const [trying, setTrying] = useState(false)
-  const { data, error, isFetching } = useQuery({
-    queryKey: ["forecast", months, whatIf],
-    queryFn: async () => {
-      const response = await fetch("/api/forecast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ months, whatIf }),
-      })
-      if (!response.ok) throw new Error(t("failed"))
-      return (await response.json()) as Forecast
-    },
-    placeholderData: keepPreviousData,
-    // Balances change from other pages, so recompute on every visit
-    staleTime: 0,
-  })
+  const { data, error, isFetching } = useForecast(months, whatIf)
+
+  // Arriving from the wishlist with ?try=<item>: put that item in the what-if
+  const location = useLocation()
+  const navigate = useNavigate()
+  const tryId = (location.search as Record<string, string | undefined>)?.try
+  const { data: saved } = useFetch<WishItem[]>(tryId ? "/api/wishlist" : null, { queryKey: ["wishlist"] })
+  const tried = useRef(false)
+  useEffect(() => {
+    if (!tryId || tried.current || !data || !saved) return
+    tried.current = true
+    const item = saved.find((i) => i.id === tryId)
+    const what = item && asWhatIf(data, item, suggestedDate(data, item))
+    if (what) setWhatIf((items) => [...items.filter((w) => w.itemId !== what.itemId), what].slice(-20))
+    void navigate({ to: "/timeline", search: {}, replace: true })
+  }, [tryId, data, saved, navigate])
 
   const safe = data?.safeToSpend
 
@@ -148,7 +202,13 @@ function Timeline() {
         }
       />
       {error ? (
-        <ErrorAlert error={error} />
+        <div className="space-y-3">
+          <ErrorAlert error={error} />
+          {/* A what-if may be what failed, and its chips aren't shown here, so offer a way back */}
+          {whatIf.length > 0 && (
+            <Button size="sm" variant="outline" onClick={() => setWhatIf([])}>{t("clear_what_ifs")}</Button>
+          )}
+        </div>
       ) : !data || !safe ? (
         <Skeleton className="h-96 w-full" />
       ) : !data.wallets.length ? (
@@ -185,7 +245,7 @@ function Timeline() {
                 </span>
               ))}
             </div>
-            <WhatIfModal open={trying} onOpenChange={setTrying} forecast={data} onAdd={(item) => setWhatIf((items) => [...items, item].slice(-20))} />
+            <WhatIfModal open={trying} onOpenChange={setTrying} forecast={data} already={whatIf.flatMap((w) => (w.itemId ? [w.itemId] : []))} onAdd={(item) => setWhatIf((items) => [...items, item].slice(-20))} />
           </div>
 
           <div className={cn("border-t-2 border-foreground/80", isFetching && "opacity-70")}>

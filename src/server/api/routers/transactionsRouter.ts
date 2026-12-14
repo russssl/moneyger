@@ -3,7 +3,8 @@ import { type AuthVariables } from "../authenticate";
 import { authenticated, getUserData } from "../authenticate";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { and, eq, ilike, inArray, not, sql } from "drizzle-orm";
+import { and, eq, gte, ilike, inArray, lte, not, sql } from "drizzle-orm";
+import { DateTime } from "luxon";
 import db from "@/server/db";
 import { type NewTransaction, transactions } from "@/server/db/transaction";
 import {  wallets } from "@/server/db/wallet";
@@ -14,7 +15,7 @@ import { convertExact } from "../services/rates";
 import { createTransaction } from "../services/createTransaction";
 import { saveSplits } from "../services/splits";
 import { HTTPException } from "hono/http-exception";
-import { incrementDigest, incrementDigestForTransfer, lockLedger } from "../services/digest";
+import { getTimeZone, incrementDigest, incrementDigestForTransfer, lockLedger } from "../services/digest";
 
 const transactionsRouter = new Hono<AuthVariables>();
 
@@ -32,9 +33,26 @@ async function assertOpenWallets(tx: Parameters<Parameters<typeof db.transaction
   }
 }
 
+// What was typed before, with where it went last time
+transactionsRouter.get("/suggestions", authenticated, async (c) => {
+  const { user } = await getUserData(c);
+  const result = await db.execute(sql`
+    select description, type, wallet_id as "walletId", category_id as "categoryId" from (
+      select distinct on (type, lower(description)) description, type, wallet_id, category_id, transaction_date,
+        count(*) over (partition by type, lower(description)) as uses
+      from "transaction"
+      where user_id = ${user.id} and type in ('income', 'expense') and description <> ''
+      order by type, lower(description), transaction_date desc
+    ) as latest
+    order by uses desc, transaction_date desc
+    limit 500`);
+  return c.json(result.rows);
+});
+
 transactionsRouter.get("/", authenticated, zValidator("query", z.object({
   walletId: z.string().optional(),
-  transaction_date: z.string().optional(),
+  /** A calendar day (YYYY-MM-DD) in the user's time zone */
+  transaction_date: z.string().date().optional(),
   description: z.string().optional(),
   type: z.enum(["income", "expense", "transfer"]).optional(),
   limit: z.coerce.number().min(1).max(500).optional(),
@@ -49,10 +67,13 @@ transactionsRouter.get("/", authenticated, zValidator("query", z.object({
   };
 
   const escapedDescription = description?.trim().replace(/[%_\\]/g, "\\$&");
+  // The whole day in the user's zone; transactions keep their time of day
+  const day = transaction_date ? DateTime.fromISO(transaction_date, { zone: await getTimeZone(user.id) }) : null;
   const where = and(
     eq(transactions.userId, user.id),
     walletId ? eq(transactions.walletId, walletId) : undefined,
-    transaction_date ? eq(transactions.transaction_date, new Date(transaction_date)) : undefined,
+    day ? gte(transactions.transaction_date, day.startOf("day").toJSDate()) : undefined,
+    day ? lte(transactions.transaction_date, day.endOf("day").toJSDate()) : undefined,
     escapedDescription ? ilike(transactions.description, `%${escapedDescription}%`) : undefined,
     typeFilter ? eq(transactions.type, typeFilter) : undefined,
     not(eq(transactions.type, "adjustment")),
@@ -103,7 +124,8 @@ transactionsRouter.get("/", authenticated, zValidator("query", z.object({
       },
     },
     ...pagination,
-    orderBy: (transactions, { desc }) => [desc(transactions.transaction_date)],
+    // Ties broken so pages don't repeat or skip rows that share a timestamp
+    orderBy: (transactions, { desc }) => [desc(transactions.transaction_date), desc(transactions.createdAt), desc(transactions.id)],
   });
 
   return c.json({
@@ -184,14 +206,23 @@ async (c) => {
   
   const transactionData = await db.transaction(async (tx) => {
     await lockLedger(tx, user.id);
+    // Opening and closing balances belong to their wallet and aren't edited here
     const [transaction] = await tx.select().from(transactions).where(and(
       eq(transactions.id, id),
       eq(transactions.userId, user.id),
+      not(eq(transactions.type, "adjustment")),
     ));
     if (!transaction) {
       throw new HTTPException(404, { message: "We couldn't find that transaction." });
     }
     await assertOpenWallets(tx, transaction);
+    if (transaction.type !== "transfer") {
+      // Income and expenses always keep a category or a split
+      const unchanged = categoryId === undefined && (splits === undefined || (!splits.length && !!transaction.categoryId));
+      if (!unchanged && !splits?.length && !categoryId) {
+        throw new HTTPException(400, { message: "Category required" });
+      }
+    }
     if (transaction.type === "transfer" && categoryId !== undefined) {
       throw new HTTPException(400, { message: "Cannot change category for transfers" });
     }
@@ -294,6 +325,7 @@ transactionsRouter.delete("/:id", authenticated, zValidator("param", z.object({
     const [transaction] = await tx.select().from(transactions).where(and(
       eq(transactions.id, id),
       eq(transactions.userId, user.id),
+      not(eq(transactions.type, "adjustment")),
     ));
 
     if (!transaction) {
