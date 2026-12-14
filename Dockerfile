@@ -1,10 +1,8 @@
 FROM node:22-alpine AS builder
 
-ARG PUBLIC_APP_URL
 ARG PUBLIC_ENVIRONMENT
 
 ENV SKIP_ENV_VALIDATION=true
-ENV PUBLIC_APP_URL=${PUBLIC_APP_URL}
 ENV PUBLIC_ENVIRONMENT=${PUBLIC_ENVIRONMENT}
 
 WORKDIR /app
@@ -24,6 +22,9 @@ RUN corepack enable && pnpm install --frozen-lockfile --prod
 
 FROM node:22-alpine
 
+# The release this image was built from, shown in the app
+ARG APP_VERSION
+ENV APP_VERSION=${APP_VERSION}
 ENV NODE_ENV=production
 WORKDIR /app
 

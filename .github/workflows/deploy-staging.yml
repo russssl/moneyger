@@ -30,7 +30,6 @@ jobs:
           file: Dockerfile
           push: true
           build-args: |
-            PUBLIC_APP_URL=https://staging.moneyger.dev
             PUBLIC_ENVIRONMENT=staging-${{ steps.vars.outputs.sha_short }}
           tags: |
             ${{ secrets.REG_URL }}/moneyger:staging-latest

@@ -45,8 +45,31 @@ export const env = createEnv({
       .transform((v) => v.split(",").map((c) => c.trim().toUpperCase()).filter(Boolean)),
     REDIS_URL: z.string().url().default("redis://localhost:6379"),
     PORT: z.string().default("3000"),
-    PUBLIC_APP_URL: z.string().url(),
     PUBLIC_ENVIRONMENT: z.string().default("development"),
+    // Every address the app is reached on: full origins, comma separated. The first is the main
+    // one, used for links in emails, sign-in callbacks and passkeys.
+    ALLOWED_ORIGINS: z
+      .string()
+      .min(1, "Set at least one address, e.g. http://localhost:3000")
+      .transform((v, ctx) => {
+        const origins = v.split(",").map((o) => o.trim()).filter(Boolean).map((origin) => {
+          try {
+            return new URL(origin).origin
+          } catch {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: `"${origin}" is not an address (include http:// or https://)` })
+            return origin
+          }
+        })
+        return origins.filter((origin, i) => origins.indexOf(origin) === i)
+      }),
+    // Set by the published image to the release it was built from
+    APP_VERSION: z.string().optional(),
+    // Ask GitHub once in a while whether a newer release exists
+    UPDATE_CHECK: z
+      .string()
+      .optional()
+      .default("true")
+      .transform((v) => v !== "false" && v !== "0"),
 
     OIDC_DISCOVERY_URL: z.string().url().optional(),
     OIDC_CLIENT_ID: z.string().optional(),
@@ -94,8 +117,10 @@ export const env = createEnv({
     SUPPORTED_CURRENCIES: process.env.SUPPORTED_CURRENCIES,
     REDIS_URL: process.env.REDIS_URL,
     PORT: process.env.PORT,
-    PUBLIC_APP_URL: process.env.PUBLIC_APP_URL,
     PUBLIC_ENVIRONMENT: process.env.PUBLIC_ENVIRONMENT,
+    ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS,
+    APP_VERSION: process.env.APP_VERSION,
+    UPDATE_CHECK: process.env.UPDATE_CHECK,
     OIDC_DISCOVERY_URL: process.env.OIDC_DISCOVERY_URL,
     OIDC_CLIENT_ID: process.env.OIDC_CLIENT_ID,
     OIDC_CLIENT_SECRET: process.env.OIDC_CLIENT_SECRET,

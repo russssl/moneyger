@@ -83,7 +83,7 @@ POSTGRES_USER=
 POSTGRES_PASSWORD=
 POSTGRES_DB=
 POSTGRES_HOST=localhost
-PUBLIC_APP_URL=http://localhost:3000
+ALLOWED_ORIGINS=http://localhost:3000
 ```
 
 Then:
@@ -98,7 +98,7 @@ The app is at http://localhost:3000. Migrations run on start.
 
 Node 22 or newer, pnpm (via `corepack enable`) and Docker for Postgres and Redis.
 
-The dev database uses `admin` / `admin` and the `postgres` database, so put those in `.env`, with `POSTGRES_HOST=localhost` and `PUBLIC_APP_URL=http://localhost:5173`.
+The dev database uses `admin` / `admin` and the `postgres` database, so put those in `.env`, with `POSTGRES_HOST=localhost` and `ALLOWED_ORIGINS=http://localhost:5173`.
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d
@@ -116,6 +116,10 @@ pnpm dev
 | `pnpm check` | Lint and type check |
 
 ## Optional settings
+
+**Addresses:** `ALLOWED_ORIGINS` is a comma separated list of every address the app is reached on, for example `https://money.example.com,http://192.168.1.20:3000`. Requests from any other address are refused. The first one is the main address, used for links in emails, sign-in callbacks and passkeys, which only work on that address and need https.
+
+**Updates:** the app shows its version in the sidebar, and a link when a newer release is out. To find out, the server asks GitHub's public API about every six hours. Set `UPDATE_CHECK=false` to stop that.
 
 **Exchange rates** come from [fxratesapi.com](https://fxratesapi.com). It answers without a key at a lower limit; set `EXCHANGE_RATE_API_KEY` for the higher one. The free plan is enough: all rates come in one request, are cached for a day, and historical data is never fetched. Using more than one currency needs the provider to be reachable. `SUPPORTED_CURRENCIES` limits which ones are offered and fetched.
 

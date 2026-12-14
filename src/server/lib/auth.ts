@@ -6,7 +6,8 @@ import { passwordProblem } from "./passwordRules";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import db from "@/server/db";
 import { sendResetPasswordEmail, sendVerificationEmail } from "@/server/api/services/emails";
-import { env } from "@/env";
+import { env } from "@/env"
+import { appOrigins, primaryOrigin } from "./origins";
 import { haveIBeenPwned, lastLoginMethod, twoFactor, genericOAuth } from "better-auth/plugins"
 import { passkey } from "@better-auth/passkey";
 
@@ -33,8 +34,8 @@ if (env.OIDC_DISCOVERY_URL && env.OIDC_CLIENT_ID && env.OIDC_CLIENT_SECRET) {
     })
   }
 }
-if (!isDev && !isHttpsUrl(env.PUBLIC_APP_URL)) {
-  console.warn("[auth] PUBLIC_APP_URL should be https in production")
+if (!isDev && !isHttpsUrl(primaryOrigin())) {
+  console.warn("[auth] The first ALLOWED_ORIGINS address should be https in production")
 }
 
 const requiresEmailConfirmation = env.REQUIRES_EMAIL_CONFIRMATION
@@ -51,7 +52,7 @@ if (requiresEmailConfirmation && !env.SMTP_HOST) {
 }
 
 export const auth = betterAuth({
-  baseURL: env.PUBLIC_APP_URL,
+  baseURL: primaryOrigin(),
   database: drizzleAdapter(db, {
     provider: "pg",
   }),
@@ -70,10 +71,10 @@ export const auth = betterAuth({
     haveIBeenPwned(),
     lastLoginMethod(),
     passkey({
-      rpID: process.env.NODE_ENV === "production" ? new URL(env.PUBLIC_APP_URL || "http://localhost:3000").hostname : "localhost",
+      rpID: process.env.NODE_ENV === "production" ? new URL(primaryOrigin()).hostname : "localhost",
       rpName: "Moneyger",
       // In development the page is served by Vite, not by the API
-      origin: process.env.NODE_ENV === "production" ? new URL(env.PUBLIC_APP_URL || "http://localhost:3000").origin : ["http://localhost:3000", "http://localhost:5173"],
+      origin: process.env.NODE_ENV === "production" ? appOrigins() : ["http://localhost:3000", "http://localhost:5173"],
       authenticatorSelection: {
         authenticatorAttachment: "platform",
         residentKey: "preferred",
@@ -93,12 +94,9 @@ export const auth = betterAuth({
       trustedProviders: ["github", "google", ...(oidcConfigs.length > 0 && env.OIDC_TRUST_EMAIL ? ["oidc"] : [])],
     }
   },
-  trustedOrigins: [
-    process.env.NODE_ENV === "production"
-      ? new URL(env.PUBLIC_APP_URL || "http://localhost:3000").origin
-      : "http://localhost:3000",
-    ...(process.env.NODE_ENV !== "production" ? ["http://localhost:5173", "http://localhost:5174"] : []),
-  ],
+  trustedOrigins: process.env.NODE_ENV === "production"
+    ? appOrigins()
+    : ["http://localhost:3000", "http://localhost:5173", "http://localhost:5174"],
   user: {
     // The address only changes once the link sent to the new one is opened
     changeEmail: {

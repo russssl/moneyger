@@ -3,6 +3,7 @@ import { serveStatic } from "@hono/node-server/serve-static"
 import { Hono } from "hono"
 import { cors } from "hono/cors"
 import { auth } from "@/server/lib/auth"
+import { appOrigins } from "@/server/lib/origins"
 import { type AuthVariables, identify } from "@/server/api/authenticate"
 import { clientIp } from "@/server/api/clientIp"
 import { bodyLimit } from "hono/body-limit"
@@ -15,6 +16,7 @@ import savingsRouter from "@/server/api/routers/savingsRouter"
 import digestRouter from "@/server/api/routers/digestRouter"
 import recurringRouter from "@/server/api/routers/recurringRouter"
 import budgetsRouter from "@/server/api/routers/budgetsRouter"
+import versionRouter from "./api/routers/versionRouter"
 import wishlistRouter from "./api/routers/wishlistRouter"
 import dataRouter from "./api/routers/dataRouter"
 import forecastRouter from "@/server/api/routers/forecastRouter"
@@ -44,7 +46,8 @@ app.use("*", async (c, next) => {
 // CORS
 app.use("*", cors({
   origin: process.env.NODE_ENV === "production"
-    ? (env.PUBLIC_APP_URL || "http://localhost:3000")
+    // The page's own address, or any other allowed one; anything else gets the main address and is refused by the browser
+    ? (origin) => (appOrigins().includes(origin) ? origin : appOrigins()[0]!)
     : (origin) => {
       if (!origin) return "http://localhost:3000";
       try {
@@ -169,7 +172,7 @@ const importLimit = bodyLimit({ maxSize: 12 * 1024 * 1024, onError: (c) => c.jso
 const apiLimit = bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ message: "The request is too large." }, 413) })
 
 // Rate limits per signed-in user (per IP when signed out), after the session is known
-const API_ROUTES = ["stats", "user", "wallets", "transactions", "savings", "categories", "digests", "recurring", "budgets", "forecast", "data", "wishlist"]
+const API_ROUTES = ["stats", "user", "wallets", "transactions", "savings", "categories", "digests", "recurring", "budgets", "forecast", "data", "wishlist", "version"]
 for (const route of API_ROUTES) {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- Hono's middleware types carry `any`
   app.use(`/api/${route}/*`, (c, next) => (new URL(c.req.url).pathname === IMPORT_PATH ? importLimit : apiLimit)(c, next))
@@ -189,6 +192,7 @@ app.route("/api/budgets", budgetsRouter)
 app.route("/api/forecast", forecastRouter)
 app.route("/api/data", dataRouter)
 app.route("/api/wishlist", wishlistRouter)
+app.route("/api/version", versionRouter)
 
 // Serve static assets in production
 const distDir = join(process.cwd(), "dist")

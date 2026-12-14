@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/client/components/ui/dropdown-menu"
 import { BottomBarActionButton } from "./bottom-bar-action-button"
+import { useVersion, VersionLabel } from "./version-label"
 
 // The current page is marked by a rule along the top edge
 const itemStyle = "flex h-full flex-col items-center justify-center gap-1 border-t-2 border-transparent text-[11px] text-muted-foreground"
@@ -16,6 +17,7 @@ const active = { className: "!border-foreground !text-foreground" }
 export function BottomBar({ updateList }: { updateList: () => void }) {
   const { t } = useTranslation("navbar")
   const { t: tBreadcrumbs } = useTranslation("breadcrumbs")
+  const { data: version } = useVersion()
   const links = [
     { to: "/dashboard", icon: Home, label: tBreadcrumbs("home") },
     { to: "/transactions", icon: ReceiptText, label: tBreadcrumbs("transactions") },
@@ -48,7 +50,10 @@ export function BottomBar({ updateList }: { updateList: () => void }) {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className={itemStyle}>
-                <Menu className="h-5 w-5" />
+                <span className="relative">
+                  <Menu className="h-5 w-5" />
+                  {version?.update && <span aria-hidden className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-amber-500" />}
+                </span>
                 {t("more")}
               </button>
             </DropdownMenuTrigger>
@@ -61,6 +66,7 @@ export function BottomBar({ updateList }: { updateList: () => void }) {
                   </Link>
                 </DropdownMenuItem>
               ))}
+              <VersionLabel className="px-2 pb-1.5 pt-2" />
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

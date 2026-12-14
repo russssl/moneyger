@@ -82,6 +82,7 @@
     "view_all": "View all",
     "expires": "expires",
     "something_went_wrong": "Something went wrong",
+    "update_available": "Update available: v{version}",
     "edit": "Edit"
   },
   "quick_actions": {

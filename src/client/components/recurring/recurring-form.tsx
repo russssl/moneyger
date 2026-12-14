@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import DatePicker from "@/client/components/common/date-picker"
+import AddonInput from "@/client/components/common/addon-input"
 import LoadingButton from "@/client/components/common/loading-button"
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/client/components/common/modal"
 import CategorySelect from "@/client/components/transactions/category-select"
@@ -12,6 +13,7 @@ import { Input } from "@/client/components/ui/input"
 import { Label } from "@/client/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/client/components/ui/select"
 import { Switch } from "@/client/components/ui/switch"
+import { currencies } from "@/client/hooks/currencies"
 import { useFetch, useMutation } from "@/client/hooks/use-api"
 import { type Recurring, type RecurringItem } from "@/server/db/recurring"
 import { type Wallet } from "@/server/db/wallet"
@@ -87,6 +89,7 @@ export default function RecurringForm({ open, onOpenChange, draft, item }: {
   const update = useMutation<Record<string, unknown>, unknown>((data) => `/api/recurring/${String(data.id)}`, "PUT", { invalidates })
   const saving = create.isPending || update.isPending
 
+  const symbol = currencies(wallets?.find((w) => w.id === form.walletId)?.currency ?? null)?.symbol
   const isTransfer = form.type === "transfer"
   const valid = form.walletId && Number(form.amount) > 0 && form.description.trim() && form.startDate &&
     (isTransfer ? form.toWalletId && form.toWalletId !== form.walletId : form.categoryId)
@@ -125,8 +128,8 @@ export default function RecurringForm({ open, onOpenChange, draft, item }: {
             <Input id="recurring-description" value={form.description} maxLength={255} placeholder={t("description_placeholder")} onChange={(e) => set({ description: e.target.value })} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="recurring-amount">{tGeneral("amount")}</Label>
-            <Input id="recurring-amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={form.amount} onChange={(e) => set({ amount: e.target.value })} />
+            <Label>{tGeneral("amount")}</Label>
+            <AddonInput type="number" value={form.amount} setValue={(amount) => set({ amount })} addonText={symbol} />
           </div>
           <WalletSelect label={isTransfer ? tGeneral("from_wallet") : tGeneral("wallet")} wallets={wallets ?? []} value={form.walletId} onSelect={(walletId) => set({ walletId })} />
           {isTransfer ? (

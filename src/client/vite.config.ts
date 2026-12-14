@@ -21,7 +21,6 @@ export default defineConfig({
   },
   define: {
     "process.env.PUBLIC_ENVIRONMENT": JSON.stringify(process.env.PUBLIC_ENVIRONMENT || "development"),
-    "process.env.PUBLIC_APP_URL": JSON.stringify(process.env.PUBLIC_APP_URL || "http://localhost:3000"),
   },
   server: {
     port: 5173,

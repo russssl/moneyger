@@ -1,6 +1,6 @@
 # The simplest working install: the app, Postgres and Redis.
 # Copy .env.example to .env and fill in AUTH_SECRET, POSTGRES_USER, POSTGRES_PASSWORD,
-# POSTGRES_DB and PUBLIC_APP_URL, then run: docker compose -f docker-compose.prod.example.yml up -d
+# POSTGRES_DB and ALLOWED_ORIGINS, then run: docker compose -f docker-compose.prod.example.yml up -d
 # The app is at http://localhost:3000. Put your own reverse proxy in front of it for HTTPS.
 services:
   app:
