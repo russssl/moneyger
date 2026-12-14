@@ -6,7 +6,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 try {
   await esbuild.build({
-    entryPoints: [path.resolve(__dirname, "index.ts")],
+    entryPoints: [path.resolve(__dirname, "index.ts"), path.resolve(__dirname, "migrate.ts")],
     bundle: true,
     platform: "node",
     target: "node22",

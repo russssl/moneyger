@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useState } from "react"
 import { I18nextProvider } from "react-i18next"
 import { ThemeProvider } from "@/client/components/common/theme-provider"
-import { PostHogProvider } from "./providers"
 import i18n from "@/client/i18n/client"
 import { routeTree } from "./routeTree.gen"
 
@@ -22,9 +21,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          <PostHogProvider>
-            <RouterProvider router={router} />
-          </PostHogProvider>
+          <RouterProvider router={router} />
         </ThemeProvider>
       </I18nextProvider>
     </QueryClientProvider>
