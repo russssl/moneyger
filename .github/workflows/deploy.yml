@@ -1,11 +1,9 @@
 name: Publish image
 
-# Builds the image and pushes it to GitHub Container Registry:
-# ghcr.io/russssl/moneyger
 on:
+  release:
+    types: [published]
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 
 permissions:
   contents: read
@@ -28,17 +26,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # latest and the short commit on every run; 1.2.3 and 1.2 as well when a v1.2.3 tag is pushed
       - name: Image tags and labels
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest
-            type=sha,prefix=,format=short
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+            type=sha,prefix=,format=short
           labels: |
             org.opencontainers.image.licenses=AGPL-3.0-only
 
