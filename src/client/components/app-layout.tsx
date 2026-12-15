@@ -5,10 +5,12 @@ import { BottomBar } from "@/client/components/layout/bottom-bar"
 import { EnvironmentBadge } from "@/client/components/layout/environment-badge"
 import PersistentModals from "@/client/components/common/persistent-modals"
 import { useAuth } from "@/client/hooks/use-auth"
+import { useUpdateNotice } from "@/client/hooks/use-update-notice"
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const { data: session } = useAuth()
   const userId = session?.user.id
+  useUpdateNotice()
 
   // Days and months in stats follow the browser's time zone
   useEffect(() => {

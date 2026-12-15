@@ -1,6 +1,12 @@
 {
   "name": "Moneyger",
   "short_name": "Moneyger",
+  "description": "Self-hosted personal finance: track where your money went and where it is heading.",
+  "categories": [
+    "finance",
+    "productivity"
+  ],
+  "lang": "en",
   "id": "/",
   "start_url": "/dashboard",
   "scope": "/",
@@ -31,6 +37,12 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-monochrome.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "monochrome"
     }
   ],
   "shortcuts": [
@@ -57,6 +69,72 @@
           "purpose": "any"
         }
       ]
+    },
+    {
+      "name": "Add transfer",
+      "url": "/dashboard?add=transfer",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
+    },
+    {
+      "name": "Timeline",
+      "url": "/timeline",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
+    },
+    {
+      "name": "Wishlist",
+      "url": "/wishlist",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/dashboard.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Dashboard"
+    },
+    {
+      "src": "/screenshots/timeline.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Timeline"
+    },
+    {
+      "src": "/screenshots/phone-dashboard.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Dashboard"
+    },
+    {
+      "src": "/screenshots/phone-timeline.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Timeline"
     }
   ]
 }
