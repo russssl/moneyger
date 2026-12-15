@@ -1,7 +1,7 @@
 <h1 align="center">moneyger</h1>
 
 <p align="center">
-  A self-hosted finance app that cares more about where your money <em>will be</em> than where it went.<br>
+  A self-hosted personal finance app. See where your money went, and where it's heading.<br>
   I'm building it for myself, so it changes a lot and things will break.
 </p>
 
@@ -20,7 +20,8 @@ You make wallets, put transactions in them, and look at where the money went. Wa
 What else is in there:
 
 - Expenses, income and transfers, with your own categories. One purchase can be split across several.
-- Recurring payments that post themselves on the day, or wait for you to confirm.
+- Recurring payments that post themselves on the day, or wait for you to confirm. Ones that change every month, like rent or bills, are forecast from what you paid recently.
+- A warning before an expense or transfer takes a wallet below zero.
 - Monthly budgets per category, and savings wallets with a goal.
 - A [timeline](#timeline) that guesses where each wallet will be in 1, 3 or 6 months, and how much you can spend until payday.
 - A [wishlist](#wishlist) that shows when you could afford each thing.
@@ -70,29 +71,31 @@ Spending by category and month, cash flow, net worth and budget history, for any
 You need Docker.
 
 ```bash
-git clone https://github.com/russssl/moneyger.git
-cd moneyger
+mkdir moneyger && cd moneyger
+curl -O https://raw.githubusercontent.com/russssl/moneyger/main/.env.example
+curl -o docker-compose.yml https://raw.githubusercontent.com/russssl/moneyger/main/docker-compose.prod.example.yml
 cp .env.example .env
 ```
 
-Fill in at least these in `.env`:
+Fill in these in `.env`:
 
 ```bash
 AUTH_SECRET=        # any long random string, e.g. from: openssl rand -base64 32
 POSTGRES_USER=
 POSTGRES_PASSWORD=
 POSTGRES_DB=
-POSTGRES_HOST=localhost
 ALLOWED_ORIGINS=http://localhost:3000
 ```
 
 Then:
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
-The app is at http://localhost:3000. Migrations run on start.
+It's at http://localhost:3000. Put a reverse proxy in front for https.
+
+The image is `ghcr.io/russssl/moneyger`, tagged `latest` and by version (`0.3.2`, `0.3`). To update: `docker compose pull && docker compose up -d`.
 
 ## Working on it
 
@@ -119,7 +122,7 @@ pnpm dev
 
 **Addresses:** `ALLOWED_ORIGINS` is a comma separated list of every address the app is reached on, for example `https://money.example.com,http://192.168.1.20:3000`. Requests from any other address are refused. The first one is the main address, used for links in emails, sign-in callbacks and passkeys, which only work on that address and need https.
 
-**Updates:** the app shows its version in the sidebar, and a link when a newer release is out. To find out, the server asks GitHub's public API about every six hours. Set `UPDATE_CHECK=false` to stop that.
+**Updates:** the app shows its version in the sidebar, and a link when a newer release is out. To find out, the server asks GitHub's public API, at most every five minutes while the app is in use. Set `UPDATE_CHECK=false` to stop that.
 
 **Exchange rates** come from [fxratesapi.com](https://fxratesapi.com). It answers without a key at a lower limit; set `EXCHANGE_RATE_API_KEY` for the higher one. The free plan is enough: all rates come in one request, are cached for a day, and historical data is never fetched. Using more than one currency needs the provider to be reachable. `SUPPORTED_CURRENCIES` limits which ones are offered and fetched.
 

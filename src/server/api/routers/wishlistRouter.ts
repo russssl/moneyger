@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -38,7 +38,7 @@ async function checkWallet(userId: string, walletId: string | null) {
 
 wishlistRouter.get("/", authenticated, async (c) => {
   const { user } = await getUserData(c);
-  return c.json(await db.select().from(wishlist).where(eq(wishlist.userId, user.id)).orderBy(asc(wishlist.createdAt)));
+  return c.json(await db.select().from(wishlist).where(eq(wishlist.userId, user.id)).orderBy(asc(wishlist.position), asc(wishlist.createdAt)));
 });
 
 // createdAt and boughtAt let an undone delete come back as it was
@@ -46,8 +46,10 @@ wishlistRouter.post("/", authenticated, zValidator("json", fields.extend({ creat
   const { user } = await getUserData(c);
   const { createdAt, boughtAt, ...input } = c.req.valid("json");
   await checkWallet(user.id, input.walletId);
+  const [last] = await db.select({ position: sql<number>`coalesce(max(${wishlist.position}), -1)` }).from(wishlist).where(eq(wishlist.userId, user.id));
   const [item] = await db.insert(wishlist).values({
     ...input,
+    position: (last?.position ?? -1) + 1,
     price: String(input.price),
     url: input.url || null,
     userId: user.id,
@@ -55,6 +57,18 @@ wishlistRouter.post("/", authenticated, zValidator("json", fields.extend({ creat
     boughtAt: boughtAt ? new Date(boughtAt) : null,
   }).returning();
   return c.json(item);
+});
+
+// Registered before "/:id", which would otherwise take "order" for an id
+wishlistRouter.post("/order", authenticated, zValidator("json", z.object({ ids: z.array(z.string()).max(500) })), async (c) => {
+  const { user } = await getUserData(c);
+  const { ids } = c.req.valid("json");
+  await db.transaction(async (tx) => {
+    for (const [position, id] of ids.entries()) {
+      await tx.update(wishlist).set({ position }).where(and(eq(wishlist.id, id), eq(wishlist.userId, user.id)));
+    }
+  });
+  return c.json({ ok: true });
 });
 
 wishlistRouter.post("/:id", authenticated, zValidator("json", fields.partial().extend({ bought: z.boolean().optional() })), async (c) => {

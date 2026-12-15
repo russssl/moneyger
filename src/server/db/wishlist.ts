@@ -11,6 +11,8 @@ export const wishlist = pgTable("wishlist_item", {
   walletId: varchar("wallet_id", { length: 255 }).references(() => wallets.id, { onDelete: "set null" }),
   url: varchar("url", { length: 500 }),
   priority: integer("priority").default(1).notNull(),
+  // The order the user wants to buy things in
+  position: integer("position").default(0).notNull(),
   targetDate: varchar("target_date", { length: 10 }),
   boughtAt: timestamp("bought_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

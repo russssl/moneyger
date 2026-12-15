@@ -1,5 +1,2 @@
 - [] add camera usage
-- [] find a library for reshuffling the cards (swapy or https://github.com/sadmann7/sortable)
-- [] drop React from the server image: rewrite the two email templates (src/server/components/email-template.tsx) as plain HTML strings so react and react-dom leave the runtime dependencies (about 6 MB)
-- [] smaller replacements for light dependencies: dotenv (Node 22 loads .env itself), i18next-browser-languagedetector (navigator.language). ua-parser-js too, but only if the browser and OS names stay accurate
 - [] arm64 image built in a separate job on native arm64 runners, so it never blocks the amd64 publish

@@ -7,7 +7,7 @@ import { Skeleton } from "@/client/components/ui/skeleton"
 import { ErrorAlert } from "@/client/components/common/error-alert"
 import { Monitor, Smartphone, Tablet, Globe, Clock, LogOut, Trash2, ShieldAlert } from "lucide-react"
 import { toast } from "sonner"
-import { UAParser } from "ua-parser-js"
+import { parseAgent } from "@/client/lib/user-agent"
 import { useState, useMemo } from "react"
 import {
   Dialog,
@@ -34,9 +34,7 @@ type Session = {
 
 function getDeviceIcon(ua?: string | null) {
   if (!ua) return <Globe className="h-4 w-4" />
-  const parser = new UAParser(ua)
-  const device = parser.getDevice()
-  const type = device.type
+  const type = parseAgent(ua).type
   if (type === "mobile") return <Smartphone className="h-4 w-4" />
   if (type === "tablet") return <Tablet className="h-4 w-4" />
   return <Monitor className="h-4 w-4" />
@@ -44,14 +42,11 @@ function getDeviceIcon(ua?: string | null) {
 
 function parseUA(ua: string | null | undefined, unknownLabel = "Unknown device") {
   if (!ua) return unknownLabel
-  const parser = new UAParser(ua)
-  const browser = parser.getBrowser()
-  const os = parser.getOS()
-  const device = parser.getDevice()
+  const { browser, os, vendor } = parseAgent(ua)
   const parts = []
-  if (browser.name) parts.push(browser.name + (browser.version ? ` ${browser.version}` : ""))
-  if (os.name) parts.push(os.name + (os.version ? ` ${os.version}` : ""))
-  if (device.vendor) parts.push(device.vendor)
+  if (browser) parts.push(browser.name + (browser.version ? ` ${browser.version}` : ""))
+  if (os) parts.push(os.name + (os.version ? ` ${os.version}` : ""))
+  if (vendor) parts.push(vendor)
   if (parts.length === 0) return ua.slice(0, 40)
   return parts.join(" • ")
 }

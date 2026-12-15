@@ -1,6 +1,8 @@
-import "dotenv/config"
 import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
+
+// No .env is normal in the container, where the variables are set directly
+try { process.loadEnvFile() } catch { /* variables come from the environment */ }
 
 export const env = createEnv({
   server: {

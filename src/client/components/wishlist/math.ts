@@ -9,6 +9,8 @@ export type WishItem = {
   url: string | null
   /** 0 must have, 1 want, 2 maybe */
   priority: number
+  /** Where the user put it in the buying order */
+  position: number
   targetDate: string | null
   boughtAt: string | null
   createdAt: string
@@ -110,13 +112,11 @@ export type Plan = {
   target?: { onTrack: boolean; perMonth: number; shortfall: number }
 }
 
-const rank = (w: When, dates: string[]) => (w.state === "now" ? -1 : w.state === "on" ? dates.indexOf(w.date) : w.state === "later" ? dates.length : dates.length + 1)
-
 /** The later of two first days: both places have to be able to pay. */
 const later = (a: number | "later", b: number | "later"): number | "later" => (a === "later" || b === "later" ? "later" : Math.max(a, b))
 
 /**
- * Plans the items one after another: the ones you want most first, cheaper before dearer.
+ * Plans the items one after another, in the order the user put them.
  * What an item costs is taken off the money before the next is judged, so they can't all be paid from the same euro.
  * An item paid from an everyday wallet also comes out of the everyday total that items without a wallet use.
  */
@@ -135,7 +135,7 @@ export function plan(forecast: Forecast, items: WishItem[]): Plan[] {
     for (let i = Math.max(0, day); i < state.taken.length; i++) state.taken[i]! += amount
   }
 
-  const ordered = [...items].sort((a, b) => a.priority - b.priority || (inMain(forecast, a) ?? Infinity) - (inMain(forecast, b) ?? Infinity) || a.createdAt.localeCompare(b.createdAt))
+  const ordered = [...items].sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt))
   const planned = ordered.map((item): Plan => {
     const lane = item.walletId ? payingLane(forecast, item) : undefined
     const main = inMain(forecast, item)
@@ -171,8 +171,7 @@ export function plan(forecast: Forecast, items: WishItem[]): Plan[] {
     return { ...base, likely: when(account, likelyDay), safe: when(account, safeDay), target }
   })
 
-  const dates = forecast.wallets[0]?.points.map((p) => p.date) ?? []
-  return planned.sort((a, b) => rank(a.likely, dates) - rank(b.likely, dates) || a.item.priority - b.item.priority || (a.main ?? 0) - (b.main ?? 0))
+  return planned
 }
 
 /** The day to try an item on: when it is likely affordable, else two weeks out. */

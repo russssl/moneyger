@@ -1,13 +1,11 @@
 import { env } from "@/env";
-import { ResetPasswordEmailTemplate, VerificationEmailTemplate } from "@/server/components/email-template";
+import { resetPasswordEmail, verificationEmail } from "@/server/components/email-template";
 import nodemailer, { type Transporter } from "nodemailer";
-import { renderToStaticMarkup } from "react-dom/server";
-import * as React from "react";
 
 type SendEmailOptions = {
   to: string;
   subject: string;
-  react: React.ReactElement;
+  html: string;
 };
 
 let smtpTransport: Transporter | null = null;
@@ -27,18 +25,13 @@ function getSmtpTransport(): Transporter | null {
   return smtpTransport;
 }
 
-function renderReactToHtml(react: React.ReactElement): string {
-  return `<!DOCTYPE html>${renderToStaticMarkup(react)}`;
-}
-
 function extractEmail(address: string): string {
   // eslint-disable-next-line @typescript-eslint/prefer-regexp-exec
   const match = address.match(/<([^>]+)>/);
   return match ? match[1]!.trim() : address.trim();
 }
 
-async function sendEmail({ to, subject, react }: SendEmailOptions) {
-  const html = renderReactToHtml(react);
+async function sendEmail({ to, subject, html }: SendEmailOptions) {
   // Default FROM to SMTP_USER to avoid 553 Sender address rejected (e.g. Proton)
   let from = env.EMAIL_FROM || (env.SMTP_USER ? `Moneyger <${env.SMTP_USER}>` : "Moneyger <noreply@moneyger.dev>");
   // Proton and many providers require FROM to match authenticated user
@@ -103,7 +96,7 @@ export async function sendResetPasswordEmail(
   return sendEmail({
     to: email,
     subject: "Reset Your Password",
-    react: React.createElement(ResetPasswordEmailTemplate, { firstName, url }),
+    html: resetPasswordEmail(firstName, url),
   });
 }
 
@@ -115,7 +108,7 @@ export async function sendVerificationEmail(
   return sendEmail({
     to: email,
     subject: "Verify Your Email — Moneyger",
-    react: React.createElement(VerificationEmailTemplate, { firstName, url }),
+    html: verificationEmail(firstName, url),
   });
 }
 

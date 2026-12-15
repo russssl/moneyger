@@ -731,11 +731,7 @@
       "items_one": "{count} item",
       "items_other": "{count} items",
       "all_of_it": "All together",
-      "covered": "Free to spend covers",
-      "of_free": "of {amount} free",
       "no_rate": "No exchange rate for this price",
-      "share": "{percent}% of free to spend",
-      "none_free": "Nothing free to spend",
       "on_list_for_one": "{count} day on the list",
       "on_list_for_other": "{count} days on the list",
       "added_today": "Added today",
@@ -751,8 +747,6 @@
       "pay_unassigned": "Pay from, for items without a wallet",
       "empty_title": "Nothing on the wishlist",
       "average": "{amount} on average",
-      "next_up": "Next up",
-      "nothing_waiting": "Nothing left to wait for",
       "when": "When you could afford each",
       "today": "Today",
       "later": "After {date}",
@@ -777,7 +771,12 @@
       "on_track": "On track for {date}",
       "set_aside": "To have it by {date}, set aside about {amount} a month",
       "legend_likely": "Likely",
-      "legend_safe": "Safe"
+      "legend_safe": "Safe",
+      "free_to_spend": "Free to spend",
+      "until": "until {date}",
+      "after_buying": "After buying: {amount} left to spend until {date}",
+      "after_buying_over": "Buying it takes you {amount} over what is free to spend until {date}",
+      "reorder": "Drag to change the buying order"
     }
   }
 }
