@@ -10,7 +10,7 @@ import { recurring } from "@/server/db/recurring";
 import { wallets } from "@/server/db/wallet";
 import { authenticated, type AuthVariables, getUserData } from "../authenticate";
 import { getTimeZone, lockLedger } from "../services/digest";
-import { FLEXIBLE_DAYS, handleOccurrence, postDue, today } from "../services/recurring";
+import { average, FLEXIBLE_DAYS, handleOccurrence, postDue, recentAmounts, today } from "../services/recurring";
 
 const recurringRouter = new Hono<AuthVariables>();
 
@@ -28,9 +28,11 @@ recurringRouter.get("/", authenticated, async (c) => {
   const owned = await db.select().from(wallets).where(eq(wallets.userId, user.id));
   const byId = new Map(owned.map((w) => [w.id, w]));
   const now = today(await getTimeZone(user.id));
+  const recent = await recentAmounts(user.id, rules.filter((r) => r.variable).map((r) => r.id));
 
   return c.json(rules.map((rule) => ({
     ...rule,
+    estimate: recent.has(rule.id) ? average(recent.get(rule.id)!) : null,
     walletName: byId.get(rule.walletId)?.name ?? "",
     currency: byId.get(rule.walletId)?.currency ?? "USD",
     toWalletName: rule.toWalletId ? byId.get(rule.toWalletId)?.name ?? null : null,
@@ -49,6 +51,7 @@ const fields = z.object({
   frequency: z.enum(["weekly", "monthly", "yearly"]),
   autoPost: z.boolean(),
   flexible: z.boolean().optional(),
+  variable: z.boolean().optional(),
 });
 type Fields = z.infer<typeof fields>;
 
@@ -87,6 +90,7 @@ const values = (input: Fields) => ({
   frequency: input.frequency,
   autoPost: input.autoPost,
   flexible: !input.autoPost && !!input.flexible,
+  variable: !input.autoPost && input.type !== "transfer" && !!input.variable,
   toWalletId: input.type === "transfer" ? input.toWalletId : null,
   categoryId: input.type === "transfer" ? null : input.categoryId,
 });

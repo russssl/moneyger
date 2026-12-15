@@ -1,0 +1,1 @@
+ALTER TABLE "recurring" ADD COLUMN "variable" boolean DEFAULT false NOT NULL;

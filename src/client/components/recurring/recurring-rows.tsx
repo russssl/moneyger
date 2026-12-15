@@ -20,13 +20,14 @@ function Row({ item, manage, onEdit }: { item: RecurringItem; manage: boolean; o
   const { t } = useTranslation("recurring")
   const { t: tGeneral } = useTranslation("general")
   const color = useWalletColors()
-  const [amount, setAmount] = useState(item.amount)
+  const [amount, setAmount] = useState(item.estimate === null ? item.amount : item.estimate.toFixed(2))
   const confirm = useMutation<{ date: string; amount: number }, unknown>(`/api/recurring/${item.id}/confirm`, "POST", { invalidates: LEDGER_KEYS })
   const skip = useMutation<{ date: string }, unknown>(`/api/recurring/${item.id}/skip`, "POST", { invalidates: LEDGER_KEYS })
   const remove = useMutation<{ id: string }, unknown>(`/api/recurring/${item.id}`, "DELETE", { invalidates: LEDGER_KEYS })
   const { ask, dialog } = useConfirmDelete()
   const busy = confirm.isPending || skip.isPending || remove.isPending
   const waiting = item.due && !item.autoPost
+  const shown = item.estimate ?? Number(item.amount)
 
   const run = (action: Promise<unknown>) =>
     void action.catch((error) => toast.error(error instanceof Error ? error.message : tGeneral("error")))
@@ -47,7 +48,7 @@ function Row({ item, manage, onEdit }: { item: RecurringItem; manage: boolean; o
         </p>
       </div>
       <span className={cn("whitespace-nowrap font-mono text-sm font-medium", item.type === "transfer" && "text-muted-foreground", item.type === "income" && "text-positive")}>
-        {formatMoney(item.type === "expense" ? -Number(item.amount) : Number(item.amount), item.currency)}
+        {item.variable && "~"}{formatMoney(item.type === "expense" ? -shown : shown, item.currency)}
       </span>
       {manage && (
         <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label={tGeneral("edit")} disabled={busy} onClick={onEdit}>

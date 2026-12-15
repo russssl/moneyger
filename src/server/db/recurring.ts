@@ -21,6 +21,8 @@ export const recurring = pgTable("recurring", {
   autoPost: boolean("auto_post").default(false).notNull(),
   // Not tied to its exact day: it asks for confirmation a few days before and records the day it is confirmed
   flexible: boolean("flexible").default(false).notNull(),
+  // The amount differs each time: the forecast uses what it was in past confirmations
+  variable: boolean("variable").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [
   index("recurring_user_idx").on(t.userId),
@@ -28,4 +30,4 @@ export const recurring = pgTable("recurring", {
 ]);
 
 export type Recurring = typeof recurring.$inferSelect;
-export type RecurringItem = Recurring & { walletName: string; currency: string; toWalletName: string | null; due: boolean; early: boolean };
+export type RecurringItem = Recurring & { walletName: string; currency: string; toWalletName: string | null; due: boolean; early: boolean; estimate: number | null };

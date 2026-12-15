@@ -6,7 +6,15 @@ export type Frequency = "weekly" | "monthly" | "yearly";
 export type ForecastWallet = { id: string; balance: number; isSaving: boolean; goal: number };
 
 /** A known future movement, in the wallet's own currency. Negative is money out. */
-export type Event = { walletId: string; date: string; amount: number; label: string; kind: "income" | "expense" | "transfer" | "whatif" };
+export type Event = {
+  walletId: string;
+  date: string;
+  amount: number;
+  label: string;
+  kind: "income" | "expense" | "transfer" | "whatif";
+  /** Amounts this event has really had, signed like `amount`: each run draws one of them */
+  samples?: number[];
+};
 
 export type Rule = {
   walletId: string;
@@ -21,6 +29,8 @@ export type Rule = {
   startDate: string;
   occurrences: number;
   nextDate: string;
+  /** Past confirmed amounts of an item that varies */
+  samples?: number[];
 };
 
 /** Past money movement. Positive is money out, negative is money in. No `flow` means an expense. */
@@ -52,8 +62,9 @@ export function scheduledEvents(rules: Rule[], today: string, end: string): Even
       if (due > end) break;
       const date = due <= today ? tomorrow : due;
       const label = rule.description;
-      if (rule.type === "income") events.push({ walletId: rule.walletId, date, amount: rule.amount, label, kind: "income" });
-      else events.push({ walletId: rule.walletId, date, amount: -rule.amount, label, kind: rule.type });
+      const sign = rule.type === "income" ? 1 : -1;
+      const samples = rule.samples?.map((s) => s * sign);
+      events.push({ walletId: rule.walletId, date, amount: sign * rule.amount, label, kind: rule.type, samples });
       if (rule.type === "transfer" && rule.toWalletId) events.push({ walletId: rule.toWalletId, date, amount: rule.received, label, kind: "transfer" });
     }
   }
@@ -129,7 +140,11 @@ export function simulate(
   return wallets.map((wallet, index) => {
     const own = events.filter((e) => e.walletId === wallet.id).sort((a, b) => a.date.localeCompare(b.date));
     const byDate = new Map<string, number>();
-    for (const e of own) byDate.set(e.date, (byDate.get(e.date) ?? 0) + e.amount);
+    const varying = new Map<string, number[][]>();
+    for (const e of own) {
+      if (e.samples) varying.set(e.date, [...(varying.get(e.date) ?? []), e.samples]);
+      else byDate.set(e.date, (byDate.get(e.date) ?? 0) + e.amount);
+    }
 
     const history = weeks.get(wallet.id) ?? [];
     const next = random(index + 1);
@@ -143,7 +158,9 @@ export function simulate(
       for (let i = 0; i < dates.length; i++) {
         if (i % 7 === 0 && history.length) week = history[Math.floor(next() * history.length)];
         // History starts the day after today's weekday, so positions line up with weekdays
-        balance += (byDate.get(dates[i]!) ?? 0) - (week?.[i % 7] ?? 0);
+        let drawn = 0;
+        for (const samples of varying.get(dates[i]!) ?? []) drawn += samples[Math.floor(next() * samples.length)]!;
+        balance += (byDate.get(dates[i]!) ?? 0) + drawn - (week?.[i % 7] ?? 0);
         path.push(balance);
         runs[i]!.push(balance);
       }
@@ -237,7 +254,8 @@ export function pastEvents(rules: Rule[], after: string, end: string): Event[] {
       if (date > end) break;
       if (date <= after) continue;
       const base = { date, label: rule.description };
-      events.push({ ...base, walletId: rule.walletId, amount: rule.type === "income" ? rule.amount : -rule.amount, kind: rule.type });
+      const sign = rule.type === "income" ? 1 : -1;
+      events.push({ ...base, walletId: rule.walletId, amount: sign * rule.amount, kind: rule.type, samples: rule.samples?.map((s) => s * sign) });
       if (rule.type === "transfer" && rule.toWalletId) events.push({ ...base, walletId: rule.toWalletId, amount: rule.received, kind: "transfer" });
     }
     return events;

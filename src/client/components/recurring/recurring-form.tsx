@@ -67,6 +67,7 @@ export default function RecurringForm({ open, onOpenChange, draft, item }: {
     startDate: item.nextDate,
     autoPost: item.autoPost,
     flexible: item.flexible,
+    variable: item.variable,
   }) : ({
     type: draft?.type ?? ("expense"),
     walletId: draft?.walletId ?? "",
@@ -78,6 +79,7 @@ export default function RecurringForm({ open, onOpenChange, draft, item }: {
     startDate: draft?.startDate ?? DateTime.now().toISODate(),
     autoPost: false,
     flexible: false,
+    variable: false,
   })
   const [form, setForm] = useState(empty)
   const set = (changes: Partial<ReturnType<typeof empty>>) => setForm((previous) => ({ ...previous, ...changes }))
@@ -170,6 +172,15 @@ export default function RecurringForm({ open, onOpenChange, draft, item }: {
                 <p className="text-xs text-muted-foreground">{t("flexible_hint")}</p>
               </div>
               <Switch id="recurring-flexible" checked={form.flexible} onCheckedChange={(flexible) => set({ flexible })} />
+            </div>
+          )}
+          {!form.autoPost && !isTransfer && (
+            <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+              <div>
+                <Label htmlFor="recurring-variable">{t("variable")}</Label>
+                <p className="text-xs text-muted-foreground">{t("variable_hint")}</p>
+              </div>
+              <Switch id="recurring-variable" checked={form.variable} onCheckedChange={(variable) => set({ variable })} />
             </div>
           )}
         </ModalBody>

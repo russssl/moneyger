@@ -64,6 +64,13 @@
       "when": 1797320478467,
       "tag": "0008_brown_crystal",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797352335620,
+      "tag": "0009_unique_dragon_man",
+      "breakpoints": true
     }
   ]
 }

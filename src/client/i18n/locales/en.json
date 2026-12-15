@@ -647,6 +647,8 @@
     "around": "Around",
     "flexible": "Not on an exact day",
     "flexible_hint": "Confirm up to 3 days early or late.",
+    "variable": "Amount changes",
+    "variable_hint": "The forecast uses your recent confirmed amounts.",
     "due": "Due",
     "confirm": "Confirm",
     "skip": "Skip",
