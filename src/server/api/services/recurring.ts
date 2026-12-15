@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import { DateTime } from "luxon";
 import db from "@/server/db";
 import { recurring, type Recurring } from "@/server/db/recurring";
@@ -6,10 +6,10 @@ import { transactions } from "@/server/db/transaction";
 import { user as users } from "@/server/db/user";
 import { createTransaction } from "./createTransaction";
 import { lockLedger } from "./digest";
+import { type Confirmed } from "./varying";
 
 const MAX_CATCH_UP = 500;
 export const FLEXIBLE_DAYS = 3;
-const RECENT_AMOUNTS = 6;
 const UNITS = { weekly: "weeks", monthly: "months", yearly: "years" } as const;
 
 /** The day of occurrence `n`. Counted from the start, so the 31st stays the 31st after a short month. */
@@ -18,27 +18,24 @@ export const occurrenceDate = (startDate: string, frequency: Recurring["frequenc
 
 export const today = (zone: string) => DateTime.now().setZone(zone).toISODate()!;
 
-/** The last few amounts each rule was confirmed at, newest first. */
-export async function recentAmounts(userId: string, ruleIds: string[]) {
-  const found = new Map<string, number[]>();
+/** What each rule was confirmed at over the last two years, oldest first. */
+export async function confirmedAmounts(userId: string, ruleIds: string[]) {
+  const found = new Map<string, Confirmed[]>();
   if (!ruleIds.length) return found;
   const rows = await db
-    .select({ id: transactions.recurringId, amount: transactions.amount })
+    .select({ id: transactions.recurringId, amount: transactions.amount, at: transactions.transaction_date })
     .from(transactions)
     .where(and(
       eq(transactions.userId, userId),
       inArray(transactions.recurringId, ruleIds),
       gte(transactions.transaction_date, DateTime.now().minus({ years: 2 }).toJSDate()),
     ))
-    .orderBy(desc(transactions.transaction_date));
-  for (const { id, amount } of rows) {
-    const list = found.get(id!) ?? [];
-    if (list.length < RECENT_AMOUNTS) found.set(id!, [...list, Number(amount)]);
+    .orderBy(asc(transactions.transaction_date));
+  for (const { id, amount, at } of rows) {
+    if (at) found.set(id!, [...(found.get(id!) ?? []), { date: DateTime.fromJSDate(at).toISODate()!, amount: Number(amount) }]);
   }
   return found;
 }
-
-export const average = (amounts: number[]) => Math.round((amounts.reduce((a, b) => a + b, 0) / amounts.length) * 100) / 100;
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Owner = { id: string; currency: string | null; timezone: string };

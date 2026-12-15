@@ -15,7 +15,7 @@ import { authenticated, type AuthVariables, getUserData } from "../authenticate"
 import { getTimeZone, getWalletBalances } from "../services/digest";
 import { enoughHistory, everydayWeeks, nextPayday, replay, scheduledEvents, simulate, type Event, type PastExpense, type Rule } from "../services/forecast";
 import { getConverter } from "../services/rates";
-import { average, recentAmounts } from "../services/recurring";
+import { confirmedAmounts } from "../services/recurring";
 import { localTime } from "../services/timezone";
 
 const forecastRouter = new Hono<AuthVariables>();
@@ -81,16 +81,15 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
   ]);
 
   const byId = new Map(owned.map((w) => [w.id, w]));
-  const recent = await recentAmounts(user.id, rules.filter((r) => r.variable).map((r) => r.id));
+  const recent = await confirmedAmounts(user.id, rules.filter((r) => r.variable).map((r) => r.id));
   const active: Rule[] = await Promise.all(rules.filter((r) => byId.has(r.walletId)).map(async (r) => {
     const history = recent.get(r.id);
-    const amount = history ? average(history) : Number(r.amount);
-    const samples = history && history.length > 1 ? history : undefined;
+    const amount = Number(r.amount);
     let received = amount;
     const from = byId.get(r.walletId)!;
     const to = r.toWalletId ? byId.get(r.toWalletId) : undefined;
     if (to && to.currency !== from.currency) received = (await getConverter(to.currency))(amount, from.currency);
-    return { ...r, amount, received, samples };
+    return { ...r, amount, received, history };
   }));
 
   const historyDays = first?.day ? Math.round(DateTime.fromISO(today).diff(DateTime.fromISO(first.day), "days").days) : 0;
@@ -153,7 +152,7 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
     const own = byId.get(wallet.id)!.currency;
     available += convert(wallet.balance, own);
     for (const e of [...scheduled, ...extra]) {
-      if (e.walletId === wallet.id && e.date < payday && e.kind !== "income") committed -= convert(e.amount, own);
+      if (e.walletId === wallet.id && e.date < payday && e.kind !== "income") committed -= convert(e.samples ? Math.min(e.amount, ...e.samples) : e.amount, own);
     }
     // Spending only: irregular income isn't counted on for what is safe to spend
     const history = enoughHistory(historyDays) ? everydayWeeks(expenses.filter((e) => e.walletId === wallet.id), active, today, historyDays).flat() : [];

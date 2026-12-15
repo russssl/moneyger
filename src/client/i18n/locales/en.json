@@ -649,6 +649,8 @@
     "flexible_hint": "Confirm up to 3 days early or late.",
     "variable": "Amount changes",
     "variable_hint": "The forecast uses your recent confirmed amounts.",
+    "suggestion": "Lately about {amount}, but set to {set}.",
+    "suggestion_apply": "Use {amount}",
     "due": "Due",
     "confirm": "Confirm",
     "skip": "Skip",

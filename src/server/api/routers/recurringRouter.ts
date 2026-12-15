@@ -10,7 +10,8 @@ import { recurring } from "@/server/db/recurring";
 import { wallets } from "@/server/db/wallet";
 import { authenticated, type AuthVariables, getUserData } from "../authenticate";
 import { getTimeZone, lockLedger } from "../services/digest";
-import { average, FLEXIBLE_DAYS, handleOccurrence, postDue, recentAmounts, today } from "../services/recurring";
+import { confirmedAmounts, FLEXIBLE_DAYS, handleOccurrence, postDue, today } from "../services/recurring";
+import { varyingAmount } from "../services/varying";
 
 const recurringRouter = new Hono<AuthVariables>();
 
@@ -18,7 +19,14 @@ const amount = z.number().positive("Amount must be positive").finite().multipleO
 const day = z.string().date();
 
 const ahead = (date: string) => DateTime.fromISO(date).plus({ days: FLEXIBLE_DAYS }).toISODate()!;
+const SUGGEST_AFTER = 3;
+const SUGGEST_GAP = 0.1;
+
 const waitsAround = (rule: { flexible: boolean; autoPost: boolean }) => rule.flexible && !rule.autoPost;
+
+/** The estimate, when it has drifted far enough from the amount the item was set up with. */
+const suggestionFor = (set: string, estimate: number | null, confirmed: number) =>
+  estimate !== null && confirmed >= SUGGEST_AFTER && Math.abs(estimate - Number(set)) >= Number(set) * SUGGEST_GAP ? estimate : null;
 
 recurringRouter.get("/", authenticated, async (c) => {
   const { user } = await getUserData(c);
@@ -28,17 +36,22 @@ recurringRouter.get("/", authenticated, async (c) => {
   const owned = await db.select().from(wallets).where(eq(wallets.userId, user.id));
   const byId = new Map(owned.map((w) => [w.id, w]));
   const now = today(await getTimeZone(user.id));
-  const recent = await recentAmounts(user.id, rules.filter((r) => r.variable).map((r) => r.id));
+  const confirmed = await confirmedAmounts(user.id, rules.filter((r) => r.variable).map((r) => r.id));
 
-  return c.json(rules.map((rule) => ({
-    ...rule,
-    estimate: recent.has(rule.id) ? average(recent.get(rule.id)!) : null,
-    walletName: byId.get(rule.walletId)?.name ?? "",
-    currency: byId.get(rule.walletId)?.currency ?? "USD",
-    toWalletName: rule.toWalletId ? byId.get(rule.toWalletId)?.name ?? null : null,
-    due: rule.nextDate <= (waitsAround(rule) ? ahead(now) : now),
-    early: waitsAround(rule) && rule.nextDate > now && rule.nextDate <= ahead(now),
-  })));
+  return c.json(rules.map((rule) => {
+    const history = confirmed.get(rule.id);
+    const estimate = history ? Math.round(varyingAmount(history).amount * 100) / 100 : null;
+    return {
+      ...rule,
+      estimate,
+      suggestion: suggestionFor(rule.amount, estimate, history?.length ?? 0),
+      walletName: byId.get(rule.walletId)?.name ?? "",
+      currency: byId.get(rule.walletId)?.currency ?? "USD",
+      toWalletName: rule.toWalletId ? byId.get(rule.toWalletId)?.name ?? null : null,
+      due: rule.nextDate <= (waitsAround(rule) ? ahead(now) : now),
+      early: waitsAround(rule) && rule.nextDate > now && rule.nextDate <= ahead(now),
+    };
+  }));
 });
 
 const fields = z.object({
@@ -148,6 +161,16 @@ recurringRouter.post("/:id/confirm", authenticated, zValidator("json", z.object(
   const rule = await handleOccurrence(owner, c.req.param("id"), date, { amount: changed === undefined ? undefined : String(changed) });
   if (!rule) throw new HTTPException(409, { message: "That entry was already handled." });
   return c.json(rule);
+});
+
+recurringRouter.post("/:id/amount", authenticated, zValidator("json", z.object({ amount })), async (c) => {
+  const { user } = await getUserData(c);
+  const [row] = await db.update(recurring)
+    .set({ amount: String(c.req.valid("json").amount) })
+    .where(and(eq(recurring.id, c.req.param("id")), eq(recurring.userId, user.id)))
+    .returning({ id: recurring.id });
+  if (!row) throw new HTTPException(404, { message: "We couldn't find that item." });
+  return c.json(row);
 });
 
 recurringRouter.post("/:id/skip", authenticated, zValidator("json", z.object({ date: day })), async (c) => {

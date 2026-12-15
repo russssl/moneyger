@@ -23,9 +23,10 @@ function Row({ item, manage, onEdit }: { item: RecurringItem; manage: boolean; o
   const [amount, setAmount] = useState(item.estimate === null ? item.amount : item.estimate.toFixed(2))
   const confirm = useMutation<{ date: string; amount: number }, unknown>(`/api/recurring/${item.id}/confirm`, "POST", { invalidates: LEDGER_KEYS })
   const skip = useMutation<{ date: string }, unknown>(`/api/recurring/${item.id}/skip`, "POST", { invalidates: LEDGER_KEYS })
+  const adopt = useMutation<{ amount: number }, unknown>(`/api/recurring/${item.id}/amount`, "POST", { invalidates: LEDGER_KEYS })
   const remove = useMutation<{ id: string }, unknown>(`/api/recurring/${item.id}`, "DELETE", { invalidates: LEDGER_KEYS })
   const { ask, dialog } = useConfirmDelete()
-  const busy = confirm.isPending || skip.isPending || remove.isPending
+  const busy = confirm.isPending || skip.isPending || remove.isPending || adopt.isPending
   const waiting = item.due && !item.autoPost
   const shown = item.estimate ?? Number(item.amount)
 
@@ -68,6 +69,12 @@ function Row({ item, manage, onEdit }: { item: RecurringItem; manage: boolean; o
         </Button>
       )}
       {dialog}
+      {manage && item.suggestion !== null && (
+        <div className="flex w-full items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span>{t("suggestion", { amount: formatMoney(item.suggestion, item.currency), set: formatMoney(Number(item.amount), item.currency) })}</span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => run(adopt.mutateAsync({ amount: item.suggestion! }))}>{t("suggestion_apply", { amount: formatMoney(item.suggestion, item.currency) })}</Button>
+        </div>
+      )}
       {waiting && (
         <div className="flex w-full items-center justify-end gap-2">
           <Input type="number" inputMode="decimal" step="0.01" min="0.01" value={amount} aria-label={tGeneral("amount")} onChange={(e) => setAmount(e.target.value)} className="h-8 w-28" />

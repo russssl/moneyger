@@ -1,5 +1,6 @@
 // The forecast engine. Pure: no database or clock, so it can be tested on made-up histories.
 import { DateTime } from "luxon";
+import { varyingAmount, type Confirmed } from "./varying";
 
 export type Frequency = "weekly" | "monthly" | "yearly";
 
@@ -29,8 +30,8 @@ export type Rule = {
   startDate: string;
   occurrences: number;
   nextDate: string;
-  /** Past confirmed amounts of an item that varies */
-  samples?: number[];
+  /** Past confirmed amounts of an item that varies, oldest first */
+  history?: Confirmed[];
 };
 
 /** Past money movement. Positive is money out, negative is money in. No `flow` means an expense. */
@@ -52,19 +53,27 @@ const day = (iso: string) => DateTime.fromISO(iso, { zone: "utc" });
 const addDays = (iso: string, n: number) => day(iso).plus({ days: n }).toISODate()!;
 const daysBetween = (from: string, to: string) => Math.round(day(to).diff(day(from), "days").days);
 
+/** The amount of every occurrence of a rule, and the amounts it might turn out to be when the item varies. */
+function amountOf(rule: Rule, history = rule.history) {
+  if (!history?.length) return { amount: rule.amount, samples: undefined };
+  const { amount, samples } = varyingAmount(history);
+  return { amount, samples: samples.length ? samples : undefined };
+}
+
 /** Every occurrence of the rules after today, up to `end`. Anything overdue lands tomorrow. */
 export function scheduledEvents(rules: Rule[], today: string, end: string): Event[] {
   const events: Event[] = [];
   const tomorrow = addDays(today, 1);
   for (const rule of rules) {
+    const planned = amountOf(rule);
     for (let n = rule.occurrences; n < rule.occurrences + 600; n++) {
       const due = n === rule.occurrences ? rule.nextDate : day(rule.startDate).plus({ [UNITS[rule.frequency]]: n }).toISODate()!;
       if (due > end) break;
       const date = due <= today ? tomorrow : due;
       const label = rule.description;
       const sign = rule.type === "income" ? 1 : -1;
-      const samples = rule.samples?.map((s) => s * sign);
-      events.push({ walletId: rule.walletId, date, amount: sign * rule.amount, label, kind: rule.type, samples });
+      const { amount, samples } = planned;
+      events.push({ walletId: rule.walletId, date, amount: sign * amount, label, kind: rule.type, samples: samples?.map((v) => v * sign) });
       if (rule.type === "transfer" && rule.toWalletId) events.push({ walletId: rule.toWalletId, date, amount: rule.received, label, kind: "transfer" });
     }
   }
@@ -247,6 +256,7 @@ export function pastEvents(rules: Rule[], after: string, end: string): Event[] {
   return rules.flatMap((rule) => {
     const unit = UNITS[rule.frequency];
     const start = day(rule.startDate);
+    const planned = amountOf(rule, rule.history?.filter((c) => c.date <= after));
     const first = Math.floor(day(after).diff(start, unit)[unit]) - 1;
     const events: Event[] = [];
     for (let n = first; n < first + 60; n++) {
@@ -255,7 +265,8 @@ export function pastEvents(rules: Rule[], after: string, end: string): Event[] {
       if (date <= after) continue;
       const base = { date, label: rule.description };
       const sign = rule.type === "income" ? 1 : -1;
-      events.push({ ...base, walletId: rule.walletId, amount: sign * rule.amount, kind: rule.type, samples: rule.samples?.map((s) => s * sign) });
+      const { amount, samples } = planned;
+      events.push({ ...base, walletId: rule.walletId, amount: sign * amount, kind: rule.type, samples: samples?.map((v) => v * sign) });
       if (rule.type === "transfer" && rule.toWalletId) events.push({ ...base, walletId: rule.toWalletId, amount: rule.received, kind: "transfer" });
     }
     return events;

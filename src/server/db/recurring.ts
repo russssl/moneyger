@@ -30,4 +30,4 @@ export const recurring = pgTable("recurring", {
 ]);
 
 export type Recurring = typeof recurring.$inferSelect;
-export type RecurringItem = Recurring & { walletName: string; currency: string; toWalletName: string | null; due: boolean; early: boolean; estimate: number | null };
+export type RecurringItem = Recurring & { walletName: string; currency: string; toWalletName: string | null; due: boolean; early: boolean; estimate: number | null; suggestion: number | null };
