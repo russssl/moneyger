@@ -6,7 +6,7 @@ const versionRouter = new Hono<AuthVariables>();
 
 versionRouter.get("/", authenticated, async (c) => {
   const version = currentVersion();
-  const latest = await latestRelease();
+  const latest = latestRelease();
   return c.json({
     version,
     update: latest && isNewer(latest.version, version) ? latest : null,
