@@ -66,6 +66,17 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
   const { t } = useTranslation("register_login");
   const navigate = useNavigate();
 
+  // The session is put in the cache here: the dashboard would otherwise read the "not logged in" answer saved before signing in and send you back
+  async function finishLogin() {
+    const { data: session } = await authClient.getSession({ query: { disableCookieCache: true } });
+    if (!session) {
+      setError(t("session_not_saved"));
+      return;
+    }
+    queryClient.setQueryData(["session"], session);
+    void navigate({ to: "/dashboard" });
+  }
+
   useEffect(() => {
     // Only get the last login method on the client side to avoid hydration issues
     const lastMethod = getLastUsedLoginMethod();
@@ -86,8 +97,7 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
           autoFill: true,
           fetchOptions: {
             onSuccess: async () => {
-              await queryClient.invalidateQueries({ queryKey: ["session"] })
-              void navigate({ to: "/dashboard" })
+              await finishLogin()
             },
           },
         })
@@ -166,8 +176,7 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
         return;
       }
 
-      await queryClient.invalidateQueries({ queryKey: ["session"] });
-      void navigate({ to: "/dashboard" });
+      await finishLogin();
     } catch (e) {
       console.error(e);
       setError(t("unknown_error"));
@@ -196,8 +205,7 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
         setError(res.error.message || t("invalid_code_try_backup"));
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: ["session"] });
-      void navigate({ to: "/dashboard" });
+      await finishLogin();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("unknown_error"));
     } finally {
@@ -220,8 +228,7 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
         setError(res.error.message || t("invalid_backup_code"));
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: ["session"] });
-      void navigate({ to: "/dashboard" });
+      await finishLogin();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("unknown_error"));
     } finally {
@@ -277,8 +284,7 @@ export default function LoginProviders({ providers }: { providers: SocialProvide
       autoFill: false,
       fetchOptions: {
         onSuccess: async () => {
-          await queryClient.invalidateQueries({ queryKey: ["session"] });
-          void navigate({ to: "/dashboard" });
+          await finishLogin();
         },
         onError: (ctx) => {
           setError(ctx.error.message ?? t("unknown_error"));

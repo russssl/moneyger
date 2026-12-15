@@ -74,7 +74,8 @@ export default function RegisterForm() {
               setPendingVerification(true)
               return
             }
-            await queryClient.invalidateQueries({ queryKey: ["session"] });
+            // Dropped rather than refreshed: the cache still holds the "not logged in" answer from before signing up
+            queryClient.removeQueries({ queryKey: ["session"] });
             void navigate({ to: "/" });
           },
         }});

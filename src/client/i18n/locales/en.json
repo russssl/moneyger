@@ -567,7 +567,8 @@
     "continue": "Continue",
     "please_provide_email_password": "Please provide both email and password.",
     "failed_to_register_password": "Failed to register password",
-    "trust_device": "Don't ask on this device for 30 days"
+    "trust_device": "Don't ask on this device for 30 days",
+    "session_not_saved": "You're signed in, but this browser didn't keep the session. Check that cookies are allowed and try again."
   },
   "theme-toggle": {
     "theme": "Theme",
