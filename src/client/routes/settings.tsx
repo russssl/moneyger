@@ -11,6 +11,7 @@ import ConnectedAccount from "@/client/components/settings/account/connected-acc
 import DeleteAccountDialog from "@/client/components/settings/delete-account-dialog"
 import TwoFactorSettings from "@/client/components/settings/two-factor-settings"
 import ActiveSessions from "@/client/components/settings/active-sessions"
+import InstallApp from "@/client/components/settings/install-app"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/client/components/ui/card"
 import { Label } from "@/client/components/ui/label"
 import { ThemeSwitch } from "@/client/components/common/theme-toggle"
@@ -113,6 +114,7 @@ function SettingsPage() {
                     <ThemePicker />
                   </CardContent>
                 </Card>
+                <InstallApp />
               </div>
             )}
             {selectedCategory === "data" && (

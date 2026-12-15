@@ -7,6 +7,7 @@ import "@fontsource/ibm-plex-mono/400.css"
 import "@fontsource/ibm-plex-mono/500.css"
 import "@fontsource/ibm-plex-mono/600.css"
 import "@/client/styles/globals.css"
+import "@/client/lib/install-prompt"
 import App from "./App"
 
 // It only ever touches /assets/, which the dev server doesn't have

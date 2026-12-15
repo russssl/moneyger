@@ -3,9 +3,9 @@ import EditTransactionModal from "@/client/components/transactions/edit-transact
 
 /** Opens the add form when the app is started from its home screen shortcut (?add=expense). */
 export default function ShortcutAdd() {
-  const [type] = useState<"expense" | "income" | undefined>(() => {
+  const [type] = useState<"expense" | "income" | "transfer" | undefined>(() => {
     const add = new URLSearchParams(window.location.search).get("add")
-    return add === "expense" || add === "income" ? add : undefined
+    return add === "expense" || add === "income" || add === "transfer" ? add : undefined
   })
   const [open, setOpen] = useState(!!type)
 

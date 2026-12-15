@@ -83,7 +83,9 @@
     "expires": "expires",
     "something_went_wrong": "Something went wrong",
     "update_available": "Update available: v{version}",
-    "edit": "Edit"
+    "edit": "Edit",
+    "new_version": "A new version is available",
+    "reload": "Reload"
   },
   "quick_actions": {
     "title": "Quick actions",
@@ -294,7 +296,11 @@
     "import_failed": "The import didn't work.",
     "import_done": "Added {added}, skipped {skipped}. New wallets: {wallets}, new categories: {categories}.",
     "show_all_sessions": "Show all {count}",
-    "show_fewer_sessions": "Show fewer"
+    "show_fewer_sessions": "Show fewer",
+    "install_title": "Install the app",
+    "install_description": "Add Moneyger to your home screen or desktop. It opens like an app, without the browser bar.",
+    "install_button": "Install",
+    "install_ios": "In Safari, tap the Share button, then Add to Home Screen."
   },
   "navbar": {
     "upgrade_to_pro": "Upgrade to Pro",
