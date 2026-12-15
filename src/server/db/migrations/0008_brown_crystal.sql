@@ -1,0 +1,1 @@
+ALTER TABLE "recurring" ADD COLUMN "flexible" boolean DEFAULT false NOT NULL;

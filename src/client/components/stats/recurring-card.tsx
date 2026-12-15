@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next"
 import { Card, CardContent, CardHeader, CardTitle } from "@/client/components/ui/card"
 import { useFetch } from "@/client/hooks/use-api"
-import { calendarDate } from "@/client/lib/utils"
+import { calendarDate, formatMoney } from "@/client/lib/utils"
 
 type Recurring = {
   currency: string
@@ -20,7 +20,7 @@ export default function RecurringCard({ from, to, walletId }: { from?: Date; to?
   })
   if (!data?.items.length) return null
 
-  const money = (value: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: data.currency, maximumFractionDigits: 0 }).format(value)
+  const money = (value: number) => formatMoney(value, data.currency, { digits: 0 })
   const largest = Math.max(1, ...data.months.map((m) => m.recurring + m.other))
 
   return (

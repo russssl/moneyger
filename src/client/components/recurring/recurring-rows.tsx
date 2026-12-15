@@ -3,26 +3,28 @@ import { DateTime } from "luxon"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
+import { LEDGER_KEYS } from "@/client/lib/ledger"
 import RecurringForm from "@/client/components/recurring/recurring-form"
+import { useConfirmDelete } from "@/client/components/common/confirm-delete"
 import { Button } from "@/client/components/ui/button"
 import { Input } from "@/client/components/ui/input"
 import { useFetch, useMutation } from "@/client/hooks/use-api"
 import { useWalletColors } from "@/client/hooks/use-wallet-colors"
-import { cn } from "@/client/lib/utils"
+import { cn, formatMoney } from "@/client/lib/utils"
 import { type RecurringItem } from "@/server/db/recurring"
 
 export const useRecurring = () => useFetch<RecurringItem[]>("/api/recurring", { queryKey: ["recurring"] })
 
-const invalidates = [["recurring"], ["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]]
 
 function Row({ item, manage, onEdit }: { item: RecurringItem; manage: boolean; onEdit: () => void }) {
   const { t } = useTranslation("recurring")
   const { t: tGeneral } = useTranslation("general")
   const color = useWalletColors()
   const [amount, setAmount] = useState(item.amount)
-  const confirm = useMutation<{ date: string; amount: number }, unknown>(`/api/recurring/${item.id}/confirm`, "POST", { invalidates })
-  const skip = useMutation<{ date: string }, unknown>(`/api/recurring/${item.id}/skip`, "POST", { invalidates })
-  const remove = useMutation<{ id: string }, unknown>(`/api/recurring/${item.id}`, "DELETE", { invalidates })
+  const confirm = useMutation<{ date: string; amount: number }, unknown>(`/api/recurring/${item.id}/confirm`, "POST", { invalidates: LEDGER_KEYS })
+  const skip = useMutation<{ date: string }, unknown>(`/api/recurring/${item.id}/skip`, "POST", { invalidates: LEDGER_KEYS })
+  const remove = useMutation<{ id: string }, unknown>(`/api/recurring/${item.id}`, "DELETE", { invalidates: LEDGER_KEYS })
+  const { ask, dialog } = useConfirmDelete()
   const busy = confirm.isPending || skip.isPending || remove.isPending
   const waiting = item.due && !item.autoPost
 
@@ -36,17 +38,16 @@ function Row({ item, manage, onEdit }: { item: RecurringItem; manage: boolean; o
         <p className="truncate text-sm font-medium">{item.description}</p>
         <p className={cn("truncate text-xs", waiting ? "font-medium text-amber-600 dark:text-amber-500" : "text-muted-foreground")}>
           {[
-            waiting ? t("due") : null,
-            DateTime.fromISO(item.nextDate).toLocaleString({ day: "numeric", month: "short", year: "numeric" }),
+            waiting ? t(item.early ? "around" : "due") : null,
+            (item.flexible && !item.autoPost && !waiting ? `${t("around")} ` : "") + DateTime.fromISO(item.nextDate).toLocaleString({ day: "numeric", month: "short", year: "numeric" }),
             manage ? t(item.frequency) : null,
             item.toWalletName ? `${item.walletName} → ${item.toWalletName}` : item.walletName,
             manage && item.autoPost ? t("automatic") : null,
           ].filter(Boolean).join(" · ")}
         </p>
       </div>
-      <span className={cn("whitespace-nowrap font-mono text-sm font-medium", item.type === "transfer" && "text-muted-foreground")}>
-        {item.type === "income" ? "+" : item.type === "expense" ? "−" : ""}
-        {new Intl.NumberFormat("en-US", { style: "currency", currency: item.currency }).format(Number(item.amount))}
+      <span className={cn("whitespace-nowrap font-mono text-sm font-medium", item.type === "transfer" && "text-muted-foreground", item.type === "income" && "text-positive")}>
+        {formatMoney(item.type === "expense" ? -Number(item.amount) : Number(item.amount), item.currency)}
       </span>
       {manage && (
         <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label={tGeneral("edit")} disabled={busy} onClick={onEdit}>
@@ -60,11 +61,12 @@ function Row({ item, manage, onEdit }: { item: RecurringItem; manage: boolean; o
           className="h-8 w-8 text-muted-foreground hover:text-negative"
           aria-label={tGeneral("delete")}
           disabled={busy}
-          onClick={() => { if (window.confirm(t("confirm_delete"))) run(remove.mutateAsync({ id: item.id })) }}
+          onClick={() => ask({ title: t("delete_title"), description: `${item.description}. ${t("delete_note")}`, onConfirm: () => remove.mutateAsync({ id: item.id }) })}
         >
           <Trash2 className="h-4 w-4" />
         </Button>
       )}
+      {dialog}
       {waiting && (
         <div className="flex w-full items-center justify-end gap-2">
           <Input type="number" inputMode="decimal" step="0.01" min="0.01" value={amount} aria-label={tGeneral("amount")} onChange={(e) => setAmount(e.target.value)} className="h-8 w-28" />

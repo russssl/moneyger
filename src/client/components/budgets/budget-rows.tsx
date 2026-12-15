@@ -4,7 +4,7 @@ import { Button } from "@/client/components/ui/button"
 import { Icon } from "@/client/components/ui/icon-picker"
 import { useFetch } from "@/client/hooks/use-api"
 import { useWalletColors } from "@/client/hooks/use-wallet-colors"
-import { cn } from "@/client/lib/utils"
+import { cn, formatMoney } from "@/client/lib/utils"
 
 export type BudgetItem = {
   categoryId: string
@@ -22,8 +22,7 @@ export type Budgets = { currency: string; day: number; daysInMonth: number; item
 
 export const useBudgets = () => useFetch<Budgets>("/api/budgets", { queryKey: ["budgets"] })
 
-export const money = (value: number, currency: string) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency }).format(value)
+export const money = (value: number, currency: string) => formatMoney(value, currency)
 
 /** Over, on the way to going over, or fine. A single large payment such as rent is not a pace. */
 export function budgetState(item: BudgetItem, data: Budgets) {

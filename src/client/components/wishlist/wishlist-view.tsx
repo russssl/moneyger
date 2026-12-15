@@ -1,6 +1,7 @@
 import { Check, ExternalLink, FlaskConical, Gift, Pencil, Plus, Trash2, Undo2 } from "lucide-react"
 import { DateTime } from "luxon"
 import { useState } from "react"
+import { useConfirmDelete } from "@/client/components/common/confirm-delete"
 import { useTranslation } from "react-i18next"
 import { Link } from "@tanstack/react-router"
 import { toast } from "sonner"
@@ -40,23 +41,21 @@ export default function WishlistView() {
   const { data: forecast, error } = useForecast(months, [], 60_000)
   const { data, isLoading } = useFetch<WishItem[]>("/api/wishlist", { queryKey: ["wishlist"] })
   const update = useMutation<{ id: string } & Record<string, unknown>, WishItem>((d) => `/api/wishlist/${d.id}`, "POST", { invalidates: [["wishlist"]] })
-  const create = useMutation<Record<string, unknown>, WishItem>("/api/wishlist", "POST", { invalidates: [["wishlist"]] })
   const remove = useMutation<{ id: string }, unknown>((d) => `/api/wishlist/${d.id}`, "DELETE", { invalidates: [["wishlist"]] })
 
   const items = data ?? []
   const wanted = items.filter((i) => !i.boughtAt)
   const bought = items.filter((i) => i.boughtAt)
 
-  const removeWithUndo = (item: WishItem) => {
-    remove.mutate({ id: item.id }, {
-      onSuccess: () => toast(t("wishlist.removed", { name: item.name }), {
-        action: {
-          label: t("wishlist.undo"),
-          onClick: () => create.mutate({ name: item.name, price: Number(item.price), currency: item.currency, walletId: item.walletId, url: item.url, priority: item.priority, targetDate: item.targetDate, createdAt: item.createdAt, boughtAt: item.boughtAt }),
-        },
-      }),
-    })
-  }
+  const { ask, dialog: confirmDialog } = useConfirmDelete()
+  const removeItem = (item: WishItem) => ask({
+    title: t("wishlist.delete_title"),
+    description: item.name,
+    onConfirm: async () => {
+      await remove.mutateAsync({ id: item.id })
+      toast(t("wishlist.removed", { name: item.name }))
+    },
+  })
 
   const actions = (item: WishItem) => (
     <>
@@ -65,7 +64,7 @@ export default function WishlistView() {
       </Button>
       <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground" aria-label={t("wishlist.bought")} title={t("wishlist.bought")} onClick={() => setBuying(item)}><Check className="h-4 w-4" /></Button>
       <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground" aria-label={t("wishlist.edit_item")} title={t("wishlist.edit_item")} onClick={() => setEditing(item)}><Pencil className="h-4 w-4" /></Button>
-      <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-negative" aria-label={t("remove")} title={t("remove")} onClick={() => removeWithUndo(item)}><Trash2 className="h-4 w-4" /></Button>
+      <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-negative" aria-label={t("remove")} title={t("remove")} onClick={() => removeItem(item)}><Trash2 className="h-4 w-4" /></Button>
     </>
   )
 
@@ -132,6 +131,7 @@ export default function WishlistView() {
   return (
     <PageContainer>
       {heading}
+      {confirmDialog}
 
       {!wanted.length ? (
         <NoItems icon={Gift} title={t("wishlist.empty_title")} description={t("wishlist.empty")} button={{ text: t("wishlist.add_item"), onClick: () => setEditing("new") }} />
@@ -248,7 +248,7 @@ export default function WishlistView() {
                 <span className="min-w-0 truncate">{item.name} <span className="font-mono text-muted-foreground">{money(Number(item.price), item.currency)}</span></span>
                 <span className="flex shrink-0 gap-1">
                   <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground" aria-label={t("wishlist.back")} title={t("wishlist.back")} onClick={() => update.mutate({ id: item.id, bought: false })}><Undo2 className="h-4 w-4" /></Button>
-                  <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-negative" aria-label={t("remove")} title={t("remove")} onClick={() => removeWithUndo(item)}><Trash2 className="h-4 w-4" /></Button>
+                  <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-negative" aria-label={t("remove")} title={t("remove")} onClick={() => removeItem(item)}><Trash2 className="h-4 w-4" /></Button>
                 </span>
               </li>
             ))}

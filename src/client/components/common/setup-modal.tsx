@@ -6,6 +6,7 @@ import {
   ModalHeader,
   ModalTitle,
 } from "@/client/components/common/modal";
+import { useConfirmDelete } from "@/client/components/common/confirm-delete";
 import { useEffect, useState, useReducer } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorAlert } from "./error-alert";
@@ -49,6 +50,7 @@ function SetupModalContent({ useStepper }: { useStepper: any }) {
   const { t } = useTranslation("setup-modal");
   const { t: tGeneral } = useTranslation("general");
   const { t: tCategories } = useTranslation("categories");
+  const { ask, dialog: confirmDialog } = useConfirmDelete();
 
   // useStepper must be called inside Scoped context
   const stepper = useStepper();
@@ -248,12 +250,15 @@ function SetupModalContent({ useStepper }: { useStepper: any }) {
       setPendingDefaultCategories((prev) => prev.filter((c) => c.id !== categoryId));
       return;
     }
-    try {
-      await deleteCategoryMutation.mutateAsync({ id: categoryId });
-      void refetchCategories();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : tGeneral("error"));
-    }
+    const category = categories?.find((c) => c.id === categoryId);
+    ask({
+      title: tCategories("delete_title"),
+      description: category?.name,
+      onConfirm: async () => {
+        await deleteCategoryMutation.mutateAsync({ id: categoryId });
+        void refetchCategories();
+      },
+    });
   };
 
   const canProceedFromCurrency = !!currency;
@@ -378,6 +383,7 @@ function SetupModalContent({ useStepper }: { useStepper: any }) {
           </div>
         </div>
       </ModalBody>
+      {confirmDialog}
     </ModalContent>
   );
 }

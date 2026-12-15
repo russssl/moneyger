@@ -7,6 +7,7 @@ import { createTransaction } from "./createTransaction";
 import { lockLedger } from "./digest";
 
 const MAX_CATCH_UP = 500;
+export const FLEXIBLE_DAYS = 3;
 const UNITS = { weekly: "weeks", monthly: "months", yearly: "years" } as const;
 
 /** The day of occurrence `n`. Counted from the start, so the 31st stays the 31st after a short month. */
@@ -26,12 +27,18 @@ async function advance(tx: Tx, rule: Recurring) {
 }
 
 async function post(tx: Tx, owner: Owner, rule: Recurring, amount = rule.amount) {
+  const now = today(owner.timezone);
+  const shift = (days: number) => DateTime.fromISO(rule.nextDate).plus({ days }).toISODate()!;
+  // A flexible item is recorded the day it was confirmed, if that is within its window
+  const day = rule.flexible
+    ? now < shift(-FLEXIBLE_DAYS) ? shift(-FLEXIBLE_DAYS) : now > shift(FLEXIBLE_DAYS) ? shift(FLEXIBLE_DAYS) : now
+    : rule.nextDate;
   await createTransaction(tx, owner, {
     ...rule,
     recurringId: rule.id,
     amount,
     // Midday keeps the transaction on its day if the user later changes time zone
-    transaction_date: DateTime.fromISO(rule.nextDate, { zone: owner.timezone }).set({ hour: 12 }).toJSDate(),
+    transaction_date: DateTime.fromISO(day, { zone: owner.timezone }).set({ hour: 12 }).toJSDate(),
   });
 }
 

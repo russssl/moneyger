@@ -6,20 +6,23 @@ import RecurringForm, { type RecurringDraft } from "@/client/components/recurrin
 import { useTranslation } from "react-i18next"
 import { Button } from "@/client/components/ui/button"
 import { Icon } from "@/client/components/ui/icon-picker"
-import { useDeleteWithUndo } from "./delete-with-undo"
+import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
+import { useConfirmDelete } from "@/client/components/common/confirm-delete"
+import { LEDGER_KEYS } from "@/client/lib/ledger"
 import { useWalletColors } from "@/client/hooks/use-wallet-colors"
-import { cn } from "@/client/lib/utils"
+import { cn, formatMoney } from "@/client/lib/utils"
 import { type TransactionWithCategory } from "@/server/db/transaction"
 
-const money = (amount: string, currency: string | null) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: currency ?? "USD" }).format(Math.abs(Number(amount)))
+const money = (type: string | null, amount: string, currency: string | null) =>
+  formatMoney(type === "expense" ? -Math.abs(Number(amount)) : Math.abs(Number(amount)), currency ?? "USD")
 
 function Row({ transaction, showDate, onEdit, onDelete, onRepeat }: {
   onEdit: (transaction: TransactionWithCategory) => void
   onRepeat: (transaction: TransactionWithCategory) => void
   transaction: TransactionWithCategory
   showDate: boolean
-  onDelete: (id: string) => void
+  onDelete: (transaction: TransactionWithCategory) => void
 }) {
   const { t } = useTranslation("general")
   const { t: tRecurring } = useTranslation("recurring")
@@ -45,8 +48,8 @@ function Row({ transaction, showDate, onEdit, onDelete, onRepeat }: {
         <p className="truncate text-sm font-medium">{transaction.description || category?.name || parts || (type ? t(type as "expense") : "")}</p>
         <p className="truncate text-xs text-muted-foreground">{details}</p>
       </button>
-      <span className={cn("whitespace-nowrap font-mono text-sm font-medium", type === "transfer" && "text-muted-foreground")}>
-        {type === "income" ? "+" : type === "expense" ? "−" : ""}{money(transaction.amount, wallet.currency)}
+      <span className={cn("whitespace-nowrap font-mono text-sm font-medium", type === "transfer" && "text-muted-foreground", type === "income" && "text-positive")}>
+        {money(type, transaction.amount, wallet.currency)}
       </span>
       {/* A transfer's destination isn't in the list data, so only income and expenses can be repeated from here */}
       {type !== "transfer" && (
@@ -67,7 +70,7 @@ function Row({ transaction, showDate, onEdit, onDelete, onRepeat }: {
         size="icon"
         className="h-8 w-8 shrink-0 text-muted-foreground hover:text-negative focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
         aria-label={t("delete")}
-        onClick={() => onDelete(transaction.id)}
+        onClick={() => onDelete(transaction)}
       >
         <Trash2 className="h-4 w-4" />
       </Button>
@@ -76,9 +79,24 @@ function Row({ transaction, showDate, onEdit, onDelete, onRepeat }: {
 }
 
 /** Transactions as a list, optionally under a heading per day. */
-export function TransactionRows({ transactions: all, groupByDay = false }: { transactions: TransactionWithCategory[]; groupByDay?: boolean }) {
-  const { remove, hidden } = useDeleteWithUndo()
-  const transactions = all.filter((transaction) => !hidden.has(transaction.id))
+export function TransactionRows({ transactions, groupByDay = false }: { transactions: TransactionWithCategory[]; groupByDay?: boolean }) {
+  const { t } = useTranslation("finances")
+  const queryClient = useQueryClient()
+  const { ask, dialog: confirmDialog } = useConfirmDelete()
+  const remove = (transaction: TransactionWithCategory) => ask({
+    title: t("delete_transaction"),
+    description: [
+      transaction.description || transaction.category?.name,
+      formatMoney(Number(transaction.amount), transaction.wallet.currency ?? "USD"),
+      transaction.transaction_date ? DateTime.fromJSDate(new Date(transaction.transaction_date)).toLocaleString(DateTime.DATE_MED) : "",
+    ].filter(Boolean).join(" · "),
+    onConfirm: async () => {
+      const response = await fetch(`/api/transactions/${transaction.id}`, { method: "DELETE" })
+      if (!response.ok) throw new Error(t("failed_to_remove_transaction"))
+      await Promise.all(LEDGER_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+      toast.success(t("transaction_removed_successfully"))
+    },
+  })
   const [repeating, setRepeating] = useState<RecurringDraft>()
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<TransactionWithCategory>()
@@ -106,6 +124,7 @@ export function TransactionRows({ transactions: all, groupByDay = false }: { tra
   const form = (
     <>
       <RecurringForm open={formOpen} onOpenChange={setFormOpen} draft={repeating} />
+      {confirmDialog}
       <EditTransactionModal open={!!editing} onOpenChange={(open) => !open && setEditing(undefined)} transaction={editing} />
     </>
   )

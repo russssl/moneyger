@@ -10,12 +10,15 @@ import { recurring } from "@/server/db/recurring";
 import { wallets } from "@/server/db/wallet";
 import { authenticated, type AuthVariables, getUserData } from "../authenticate";
 import { getTimeZone, lockLedger } from "../services/digest";
-import { handleOccurrence, postDue, today } from "../services/recurring";
+import { FLEXIBLE_DAYS, handleOccurrence, postDue, today } from "../services/recurring";
 
 const recurringRouter = new Hono<AuthVariables>();
 
 const amount = z.number().positive("Amount must be positive").finite().multipleOf(0.01, "Use at most two decimals").max(1_000_000_000);
 const day = z.string().date();
+
+const ahead = (date: string) => DateTime.fromISO(date).plus({ days: FLEXIBLE_DAYS }).toISODate()!;
+const waitsAround = (rule: { flexible: boolean; autoPost: boolean }) => rule.flexible && !rule.autoPost;
 
 recurringRouter.get("/", authenticated, async (c) => {
   const { user } = await getUserData(c);
@@ -31,7 +34,8 @@ recurringRouter.get("/", authenticated, async (c) => {
     walletName: byId.get(rule.walletId)?.name ?? "",
     currency: byId.get(rule.walletId)?.currency ?? "USD",
     toWalletName: rule.toWalletId ? byId.get(rule.toWalletId)?.name ?? null : null,
-    due: rule.nextDate <= now,
+    due: rule.nextDate <= (waitsAround(rule) ? ahead(now) : now),
+    early: waitsAround(rule) && rule.nextDate > now && rule.nextDate <= ahead(now),
   })));
 });
 
@@ -44,6 +48,7 @@ const fields = z.object({
   description: z.string().trim().min(1).max(255),
   frequency: z.enum(["weekly", "monthly", "yearly"]),
   autoPost: z.boolean(),
+  flexible: z.boolean().optional(),
 });
 type Fields = z.infer<typeof fields>;
 
@@ -81,6 +86,7 @@ const values = (input: Fields) => ({
   description: input.description,
   frequency: input.frequency,
   autoPost: input.autoPost,
+  flexible: !input.autoPost && !!input.flexible,
   toWalletId: input.type === "transfer" ? input.toWalletId : null,
   categoryId: input.type === "transfer" ? null : input.categoryId,
 });
@@ -129,7 +135,10 @@ recurringRouter.post("/:id/confirm", authenticated, zValidator("json", z.object(
   const { user } = await getUserData(c);
   const { date, amount: changed } = c.req.valid("json");
   const timezone = await getTimeZone(user.id);
-  if (date > today(timezone)) throw new HTTPException(400, { message: "This one isn't due yet." });
+  const [existing] = await db.select().from(recurring).where(and(eq(recurring.id, c.req.param("id")), eq(recurring.userId, user.id)));
+  if (!existing) throw new HTTPException(404, { message: "We couldn't find that item." });
+  const now = today(timezone);
+  if (date > (waitsAround(existing) ? ahead(now) : now)) throw new HTTPException(400, { message: "This one isn't due yet." });
 
   const owner = { id: user.id, currency: user.currency ?? null, timezone };
   const rule = await handleOccurrence(owner, c.req.param("id"), date, { amount: changed === undefined ? undefined : String(changed) });

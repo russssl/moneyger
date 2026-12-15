@@ -107,6 +107,7 @@
     "add_recurring": "Add recurring"
   },
   "settings": {
+    "delete_passkey_title": "Delete this passkey?",
     "save_changes": "Save changes",
     "settings": "Settings",
     "select_section": "Select a section",
@@ -329,8 +330,13 @@
     "no_transactions_found_desc": "Start by adding your first transaction to track your spending and income.",
     "transaction_removed_successfully": "Transaction deleted",
     "failed_to_remove_transaction": "Failed to remove transaction",
+    "delete_transaction": "Delete this transaction?",
+    "delete_wallet": "Delete this wallet?",
     "no_wallet_warning": "You don't have any wallets yet. Please create a new wallet first.",
     "same_wallet_warning": "You cannot transfer money to the same wallet",
+    "overdraft_warning": "This leaves {wallet} at {after} (now {balance}).",
+    "save_anyway": "Save anyway",
+    "overdrawn": "Below zero",
     "you_will_receive": "You will receive",
     "last_updated": "Last updated",
     "total_balance": "Total balance",
@@ -453,6 +459,7 @@
     "undo": "Undo"
   },
   "categories": {
+    "delete_title": "Delete this category?",
     "categories": "Categories",
     "create_category": "Create category",
     "edit_category": "Edit category",
@@ -620,6 +627,7 @@
     "error_create_wallet": "Failed to create wallet"
   },
   "recurring": {
+    "delete_title": "Delete this recurring item?",
     "title": "Recurring",
     "description": "Bills, salary and savings that repeat",
     "new": "New recurring",
@@ -634,9 +642,11 @@
     "first_date": "First date",
     "next_date": "Next date",
     "auto_post": "Add automatically",
-    "auto_post_on": "Added on its date without asking",
-    "auto_post_off": "Waits for you to confirm the amount",
+    "auto_post_hint": "No confirmation needed.",
     "automatic": "Automatic",
+    "around": "Around",
+    "flexible": "Not on an exact day",
+    "flexible_hint": "Confirm up to 3 days early or late.",
     "due": "Due",
     "confirm": "Confirm",
     "skip": "Skip",
@@ -644,9 +654,10 @@
     "nothing_upcoming": "Nothing due in the next 30 days.",
     "empty": "Nothing recurring yet",
     "empty_description": "Add rent, salary or a subscription once and stop typing it every month.",
-    "confirm_delete": "Stop this recurring item? Transactions already added stay."
+    "delete_note": "Transactions already added stay."
   },
   "budgets": {
+    "delete_title": "Remove this budget?",
     "title": "Budgets",
     "new": "New budget",
     "edit": "Edit budget",
@@ -726,7 +737,7 @@
       "bought": "Bought it",
       "back": "Back on the list",
       "removed": "Removed {name}",
-      "undo": "Undo",
+      "delete_title": "Delete this item?",
       "bought_summary_one": "Bought: {count} item, {amount}",
       "bought_summary_other": "Bought: {count} items, {amount}",
       "type_it": "Type it in",

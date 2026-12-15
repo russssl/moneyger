@@ -1,11 +1,10 @@
 import { useTranslation } from "react-i18next"
 import { Area, ComposedChart, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { useWalletColors } from "@/client/hooks/use-wallet-colors"
-import { cn } from "@/client/lib/utils"
+import { cn, formatMoney } from "@/client/lib/utils"
 import { type Lane } from "./types"
 
-export const money = (value: number, currency: string) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(value)
+export const money = (value: number, currency: string) => formatMoney(value, currency, { digits: 0 })
 
 export const shortDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { day: "numeric", month: "short" })
@@ -25,7 +24,7 @@ export default function WalletLane({ lane, today }: { lane: Lane; today: string 
   lane.points.forEach((p, i) => rows.push({ date: p.date, expected: p.expected, range: [p.low, p.high], baseline: lane.baseline?.[i] }))
 
   const stops = [...new Set(lane.events.map((e) => e.date))]
-  const signed = (amount: number) => `${amount > 0 ? "+" : ""}${money(amount, lane.currency)}`
+  const signed = (amount: number) => formatMoney(amount, lane.currency, { digits: 0, sign: true })
   // One marker per day tried, labelled on the chart itself
   const tried = [...new Set(lane.events.filter((e) => e.kind === "whatif").map((e) => e.date))].map((date) => {
     const items = lane.events.filter((e) => e.kind === "whatif" && e.date === date)
@@ -64,23 +63,30 @@ export default function WalletLane({ lane, today }: { lane: Lane; today: string 
             content={({ active, payload }) => {
               const row = payload?.[0]?.payload as Row | undefined
               if (!active || !row) return null
+              const balance = row.actual ?? row.expected!
+              const spread = row.actual === undefined && row.range && money(row.range[0], lane.currency) !== money(row.range[1], lane.currency) ? row.range : null
+              const here = lane.events.filter((e) => e.date === row.date)
+              const planned = here.filter((e) => e.kind !== "whatif")
+              const tried = here.filter((e) => e.kind === "whatif")
+              const without = row.baseline !== undefined && row.expected !== undefined && money(row.baseline, lane.currency) !== money(row.expected, lane.currency) ? row.baseline : null
               return (
-                <div className="border bg-popover p-2 text-xs">
-                  <p className="font-medium">{shortDate(row.date)}</p>
-                  <p className="font-mono">{money(row.actual ?? row.expected!, lane.currency)}</p>
-                  {row.actual === undefined && row.range && (
-                    <p className="text-muted-foreground">{money(row.range[0], lane.currency)} – {money(row.range[1], lane.currency)}</p>
-                  )}
-                  {row.predicted !== undefined && row.actual !== undefined && (
+                <div className="max-w-56 space-y-0.5 border bg-popover p-2 text-xs">
+                  <p className="text-muted-foreground">{shortDate(row.date)}</p>
+                  <p className="font-mono text-sm font-medium">{money(balance, lane.currency)}</p>
+                  {spread && <p className="text-muted-foreground">{money(spread[0], lane.currency)} – {money(spread[1], lane.currency)}</p>}
+                  {row.predicted !== undefined && row.actual !== undefined && money(row.predicted, lane.currency) !== money(row.actual, lane.currency) && (
                     <p className="text-muted-foreground">{t("was_predicted", { amount: money(row.predicted, lane.currency) })}</p>
                   )}
-                  {lane.events.filter((e) => e.date === row.date).map((e, i) => (
-                    <p key={i} className={cn(e.kind === "whatif" && "mt-1 border-l-2 border-foreground pl-1.5 font-medium")}>
-                      {e.kind === "whatif" && `${t("what_if")}: `}{e.label} <span className="font-mono">{signed(e.amount)}</span>
-                    </p>
+                  {planned.slice(0, 3).map((e, i) => (
+                    <p key={i} className="flex justify-between gap-3"><span className="truncate">{e.label}</span><span className="font-mono">{signed(e.amount)}</span></p>
                   ))}
-                  {row.baseline !== undefined && row.expected !== undefined && row.baseline !== row.expected && (
-                    <p className="text-muted-foreground">{t("without", { amount: money(row.baseline, lane.currency) })}</p>
+                  {planned.length > 3 && <p className="text-muted-foreground">+{planned.length - 3}</p>}
+                  {/* The label is already on the chart; here only what it changes */}
+                  {tried.length > 0 && (
+                    <p className="border-l-2 border-foreground pl-1.5">
+                      {t("what_if")} <span className="font-mono">{signed(tried.reduce((sum, e) => sum + e.amount, 0))}</span>
+                      {without !== null && <span className="text-muted-foreground"> · {t("without", { amount: money(without, lane.currency) })}</span>}
+                    </p>
                   )}
                 </div>
               )

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import LoadingButton from "@/client/components/common/loading-button"
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/client/components/common/modal"
+import { useConfirmDelete } from "@/client/components/common/confirm-delete"
 import { Button } from "@/client/components/ui/button"
 import { Input } from "@/client/components/ui/input"
 import { Label } from "@/client/components/ui/label"
@@ -22,6 +23,7 @@ export default function BudgetForm({ open, onOpenChange, data, editing }: {
   const [categoryId, setCategoryId] = useState("")
   const [amount, setAmount] = useState("")
   const save = useMutation<{ categoryId: string; amount: number }, unknown>("/api/budgets", "PUT", { invalidates: [["budgets"]] })
+  const { ask, dialog } = useConfirmDelete()
   const remove = useMutation<{ id: string }, unknown>((input) => `/api/budgets/${input.id}`, "DELETE", { invalidates: [["budgets"]] })
 
   useEffect(() => {
@@ -68,7 +70,7 @@ export default function BudgetForm({ open, onOpenChange, data, editing }: {
         </ModalBody>
         <ModalFooter className="flex flex-row justify-end gap-2">
           {editing?.budgetId && (
-            <Button variant="ghost" className="mr-auto text-negative" disabled={remove.isPending} onClick={() => void run(remove.mutateAsync({ id: editing.budgetId! }))}>
+            <Button variant="ghost" className="mr-auto text-negative" disabled={remove.isPending} onClick={() => ask({ title: t("delete_title"), description: editing.name, onConfirm: async () => { await remove.mutateAsync({ id: editing.budgetId! }); onOpenChange(false) } })}>
               {t("remove")}
             </Button>
           )}
@@ -78,6 +80,7 @@ export default function BudgetForm({ open, onOpenChange, data, editing }: {
           </LoadingButton>
         </ModalFooter>
       </ModalContent>
+      {dialog}
     </Modal>
   )
 }

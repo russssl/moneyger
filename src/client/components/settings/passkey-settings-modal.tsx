@@ -1,4 +1,5 @@
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/client/components/common/modal"
+import { useConfirmDelete } from "@/client/components/common/confirm-delete"
 import { Button } from "@/client/components/ui/button"
 import { Key, Plus, Trash, X } from "lucide-react"
 import { passkey } from "@/client/hooks/use-session"
@@ -22,6 +23,7 @@ export default function PasskeySettingsModal({
 }) {
   const { t } = useTranslation("settings")
   const { t: tService } = useTranslation("service")
+  const { ask, dialog: confirmDialog } = useConfirmDelete()
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showNameDialog, setShowNameDialog] = useState(false)
@@ -205,7 +207,7 @@ export default function PasskeySettingsModal({
                           </span>
                         )}
                       </div>
-                      <LoadingButton variant="destructive" size="sm" loading={isSubmitting} onClick={() => deletePasskey(pk.id)} disabled={isSubmitting}>
+                      <LoadingButton variant="destructive" size="sm" loading={isSubmitting} onClick={() => ask({ title: t("delete_passkey_title"), description: pk.name || t("passkey_fallback", { number: idx + 1 }), onConfirm: () => deletePasskey(pk.id) })} disabled={isSubmitting}>
                         {!isSubmitting && <Trash className="w-4 h-4" />}
                         {t("delete_passkey")}
                       </LoadingButton>
@@ -229,6 +231,7 @@ export default function PasskeySettingsModal({
           </Button>
         </ModalFooter>
       </ModalContent>
+      {confirmDialog}
     </Modal>
   )
 }

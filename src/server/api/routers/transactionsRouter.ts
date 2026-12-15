@@ -12,7 +12,7 @@ import { categories } from "@/server/db/category";
 import { transfers } from "@/server/db/transfer";
 import { transactionSplits } from "@/server/db/transactionSplit";
 import { convertExact } from "../services/rates";
-import { createTransaction } from "../services/createTransaction";
+import { createTransaction, overdraftOf } from "../services/createTransaction";
 import { saveSplits } from "../services/splits";
 import { HTTPException } from "hono/http-exception";
 import { getTimeZone, incrementDigest, incrementDigestForTransfer, lockLedger } from "../services/digest";
@@ -165,6 +165,7 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
   categoryId: z.string().optional(),
   splits: splitsSchema.optional(),
   type: z.enum(["income", "expense", "transfer"]),
+  confirmOverdraft: z.boolean().optional(),
 }).superRefine((data, ctx) => {
   if (data.type === "transfer" && !data.toWalletId) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toWalletId"], message: "Destination wallet required for transfers" });
@@ -180,14 +181,22 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
   }
 })), async (c) => {
   const { user } = await getUserData(c);
-  const { walletId, toWalletId, amount, transaction_date, description, categoryId, splits, type } = c.req.valid("json");
+  const { walletId, toWalletId, amount, transaction_date, description, categoryId, splits, type, confirmOverdraft } = c.req.valid("json");
 
   const input = { walletId, toWalletId, amount: String(amount), transaction_date, description, categoryId, splits, type };
-  const transactionData = await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     await lockLedger(tx, user.id);
-    return createTransaction(tx, user, input);
+    if (type !== "income" && !confirmOverdraft) {
+      const overdraft = await overdraftOf(user.id, walletId, input.amount, transaction_date);
+      if (overdraft) return { overdraft };
+    }
+    return { transaction: await createTransaction(tx, user, input) };
   });
-  return c.json(transactionData);
+  if ("overdraft" in result) {
+    const wallet = await db.query.wallets.findFirst({ where: and(eq(wallets.id, walletId), eq(wallets.userId, user.id)) });
+    return c.json({ code: "overdraft", message: "This would leave the wallet below zero.", currency: wallet?.currency ?? "USD", ...result.overdraft }, 409);
+  }
+  return c.json(result.transaction);
 });
 
 transactionsRouter.post("/:id", authenticated, zValidator("param", z.object({

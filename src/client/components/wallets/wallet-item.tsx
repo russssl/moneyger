@@ -1,4 +1,4 @@
-import { cn } from "@/client/lib/utils";
+import { cn, formatMoney } from "@/client/lib/utils";
 import { type Wallet } from "@/server/db/wallet";
 import { Progress } from "@/client/components/ui/progress";
 import { ChevronRight, Target } from "lucide-react";
@@ -113,12 +113,10 @@ export default function WalletItem({
           <div className={cn("flex items-center gap-1", isGrid && "flex-col")}>
             <span className={cn(
               isGrid ? "font-semibold text-base" : textSizes.balance,
-              "font-medium"
+              "font-medium",
+              balance < 0 && "text-negative"
             )}>
-              {Number(wallet.balance).toLocaleString("en-US", {
-                style: "currency",
-                currency: wallet.currency
-              })}
+              {formatMoney(Number(wallet.balance), wallet.currency)}
             </span>
             {showDetails && (
               <Link to="/transactions" search={{ walletId: wallet.id }} onClick={(e) => e.stopPropagation()} title={t("show_details")} aria-label={t("show_details")} className="flex items-center justify-center rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted touch-manipulation">
@@ -133,16 +131,10 @@ export default function WalletItem({
             )}>
               {isGrid ? (
                 <>
-                  {t("goal")}: {goal.toLocaleString("en-US", {
-                    style: "currency",
-                    currency: wallet.currency
-                  })}
+                  {t("goal")}: {formatMoney(goal, wallet.currency)}
                 </>
               ) : (
-                goal.toLocaleString("en-US", {
-                  style: "currency",
-                  currency: wallet.currency
-                })
+                formatMoney(goal, wallet.currency)
               )}
             </span>
           )}
@@ -182,10 +174,7 @@ export default function WalletItem({
                   </span>
                 ) : (
                   <span className="text-xs text-muted-foreground">
-                    {t("remaining")}: {remaining.toLocaleString("en-US", {
-                      style: "currency",
-                      currency: wallet.currency
-                    })}
+                    {t("remaining")}: {formatMoney(remaining, wallet.currency)}
                   </span>
                 )}
               </div>

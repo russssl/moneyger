@@ -2,6 +2,7 @@ import { DateTime } from "luxon"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
+import { LEDGER_KEYS } from "@/client/lib/ledger"
 import DatePicker from "@/client/components/common/date-picker"
 import AddonInput from "@/client/components/common/addon-input"
 import LoadingButton from "@/client/components/common/loading-button"
@@ -65,6 +66,7 @@ export default function RecurringForm({ open, onOpenChange, draft, item }: {
     frequency: item.frequency,
     startDate: item.nextDate,
     autoPost: item.autoPost,
+    flexible: item.flexible,
   }) : ({
     type: draft?.type ?? ("expense"),
     walletId: draft?.walletId ?? "",
@@ -75,6 +77,7 @@ export default function RecurringForm({ open, onOpenChange, draft, item }: {
     frequency: "monthly" as Recurring["frequency"],
     startDate: draft?.startDate ?? DateTime.now().toISODate(),
     autoPost: false,
+    flexible: false,
   })
   const [form, setForm] = useState(empty)
   const set = (changes: Partial<ReturnType<typeof empty>>) => setForm((previous) => ({ ...previous, ...changes }))
@@ -84,9 +87,8 @@ export default function RecurringForm({ open, onOpenChange, draft, item }: {
   }, [open, item?.id])
 
   const { data: wallets } = useFetch<Wallet[]>("/api/wallets", { queryKey: ["wallets", "list"] })
-  const invalidates = [["recurring"], ["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]]
-  const create = useMutation<Record<string, unknown>, unknown>("/api/recurring", "POST", { invalidates })
-  const update = useMutation<Record<string, unknown>, unknown>((data) => `/api/recurring/${String(data.id)}`, "PUT", { invalidates })
+  const create = useMutation<Record<string, unknown>, unknown>("/api/recurring", "POST", { invalidates: LEDGER_KEYS })
+  const update = useMutation<Record<string, unknown>, unknown>((data) => `/api/recurring/${String(data.id)}`, "PUT", { invalidates: LEDGER_KEYS })
   const saving = create.isPending || update.isPending
 
   const symbol = currencies(wallets?.find((w) => w.id === form.walletId)?.currency ?? null)?.symbol
@@ -157,10 +159,19 @@ export default function RecurringForm({ open, onOpenChange, draft, item }: {
           <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
             <div>
               <Label htmlFor="recurring-auto">{t("auto_post")}</Label>
-              <p className="text-xs text-muted-foreground">{form.autoPost ? t("auto_post_on") : t("auto_post_off")}</p>
+              <p className="text-xs text-muted-foreground">{t("auto_post_hint")}</p>
             </div>
             <Switch id="recurring-auto" checked={form.autoPost} onCheckedChange={(autoPost) => set({ autoPost })} />
           </div>
+          {!form.autoPost && (
+            <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+              <div>
+                <Label htmlFor="recurring-flexible">{t("flexible")}</Label>
+                <p className="text-xs text-muted-foreground">{t("flexible_hint")}</p>
+              </div>
+              <Switch id="recurring-flexible" checked={form.flexible} onCheckedChange={(flexible) => set({ flexible })} />
+            </div>
+          )}
         </ModalBody>
         <ModalFooter className="flex flex-row justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>{tGeneral("cancel")}</Button>

@@ -1,3 +1,4 @@
+import { formatMoney as format } from "@/client/lib/utils"
 import { type ReactNode } from "react"
 import { useFetch } from "@/client/hooks/use-api"
 
@@ -16,8 +17,7 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
   )
 }
 
-export const formatMoney = (value: number, currency = "USD") =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(value)
+export const formatMoney = (value: number, currency = "USD") => format(value, currency, { digits: 0 })
 
 export function useStats<T>(path: string, { from, to, walletId }: Range, extra: Record<string, string> = {}) {
   const query = { from: from.toISOString(), to: to.toISOString(), walletId, ...extra }

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next"
+import { formatMoney } from "@/client/lib/utils"
 import { Layer, Rectangle, ResponsiveContainer, Sankey, Tooltip } from "recharts"
 import { ErrorAlert } from "@/client/components/common/error-alert"
 import { Card, CardContent, CardHeader, CardTitle } from "@/client/components/ui/card"
@@ -68,7 +69,7 @@ export default function FlowChart({ className, from, to, walletId }: { className
 
   const graph = data && buildGraph(data, { other: t("flow.other"), kept: t("flow.kept"), fromBalance: t("flow.from_balance") })
   const money = (value: number) =>
-    new Intl.NumberFormat("en-US", { style: "currency", currency: data?.currency ?? "USD", maximumFractionDigits: 0 }).format(value)
+    formatMoney(value, data?.currency ?? "USD", { digits: 0 })
   const height = Math.max(300, (graph?.nodes.filter((n) => n.side === "out").length ?? 0) * 44)
 
   return (

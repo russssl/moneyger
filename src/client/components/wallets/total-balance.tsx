@@ -1,6 +1,6 @@
 import { Card, CardTitle, CardHeader, CardContent } from "@/client/components/ui/card";
 import { Briefcase } from "lucide-react";
-import { cn } from "@/client/lib/utils";
+import { cn, formatMoney } from "@/client/lib/utils";
 import DashboardWallets from "./dashboard-wallets";
 import BalanceBar from "./balance-bar";
 import { useFetch } from "@/client/hooks/use-api";
@@ -85,19 +85,11 @@ export default function TotalBalance() {
                   <StatCard className="border-0 p-0 shadow-none gap-1.5">
                     <StatCardLabel>{t("total_balance")}</StatCardLabel>
                     <StatCardValue className="text-4xl tabular-nums">
-                      {totalBalance
-                        ? totalBalance.toLocaleString("en-US", {
-                          style: "currency",
-                          currency: userMainCurrency ?? "USD",
-                        })
-                        : new Intl.NumberFormat("en-US", {
-                          style: "currency",
-                          currency: userMainCurrency ?? "USD",
-                        }).format(0)}
+                      {formatMoney(totalBalance || 0, userMainCurrency ?? "USD")}
                     </StatCardValue>
                   </StatCard>
                 )}
-                <BalanceBar />
+                <BalanceBar showOverdrawn />
                 <div className="space-y-1.5 flex-1 flex flex-col">
                   {wallets?.length === 0 ? (
                     <div className="flex-1">

@@ -18,7 +18,7 @@ import { ErrorAlert } from "@/client/components/common/error-alert";
 import { useFetch } from "@/client/hooks/use-api";
 import { useTranslation } from "react-i18next";
 import { DateTime } from "luxon";
-import { cn, calendarDate } from "@/client/lib/utils"
+import { cn, calendarDate, formatMoney } from "@/client/lib/utils"
 
 
 type PeriodSeriesPoint = {
@@ -189,19 +189,11 @@ export default function IncomeExpenseChart({
         <CardDescription>
           {displayCurrency} •{" "}
           <span className="font-medium text-positive">
-            +
-            {new Intl.NumberFormat(undefined, {
-              style: "currency",
-              currency: displayCurrency,
-            }).format(totalIncome)}
+            {formatMoney(totalIncome, displayCurrency)}
           </span>{" "}
           /{" "}
           <span className="font-medium text-negative">
-            -
-            {new Intl.NumberFormat(undefined, {
-              style: "currency",
-              currency: displayCurrency,
-            }).format(totalExpense)}
+            {formatMoney(-totalExpense, displayCurrency)}
           </span>
         </CardDescription>
       </CardHeader>

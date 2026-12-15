@@ -1,3 +1,4 @@
+import { formatMoney } from "@/client/lib/utils"
 import { Headline } from "@/client/components/layout/headline"
 import { Link } from "@tanstack/react-router"
 import { ArrowRight, PiggyBank } from "lucide-react"
@@ -14,8 +15,7 @@ import { type Wallet } from "@/server/db/wallet"
 
 type Savings = { wallets: Wallet[]; totalBalance: number; amountLeftToGoal: number; userMainCurrency: string | null }
 
-const money = (value: number, currency: string) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency }).format(value)
+const money = (value: number, currency: string) => formatMoney(value, currency)
 
 const percent = (part: number, whole: number) => Math.round(Math.max(0, Math.min(1, part / whole)) * 100)
 
@@ -88,7 +88,7 @@ function Row({ wallet, onEdit }: { wallet: Wallet; onEdit: () => void }) {
 
 export default function SavingsPageContent() {
   const { t } = useTranslation("finances")
-  const { data, isLoading, error, refetch } = useFetch<Savings>("/api/savings")
+  const { data, isLoading, error, refetch } = useFetch<Savings>("/api/savings", { queryKey: ["savings"] })
   const [editing, setEditing] = useState<string>()
 
   if (error) return <ErrorAlert error={error} />

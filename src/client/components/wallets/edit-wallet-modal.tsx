@@ -1,4 +1,5 @@
 import { WALLET_COLORS } from "@/walletColors";
+import { Trash } from "lucide-react";
 import { useReducer, useState, useEffect, useMemo } from "react";
 import {
   Modal,
@@ -12,9 +13,10 @@ import { Label } from "@/client/components/ui/label";
 import { Switch } from "@/client/components/ui/switch";
 import CurrencySelect from "@/client/components/common/currency-select";
 import { Skeleton } from "@/client/components/ui/skeleton";
-import DeleteButton from "@/client/components/ui/delete-button";
+import { useConfirmDelete } from "@/client/components/common/confirm-delete";
 import { useFetch, useMutation } from "@/client/hooks/use-api";
 import { toast } from "sonner";
+import { LEDGER_KEYS } from "@/client/lib/ledger";
 import { type NewWallet, type Wallet } from "@/server/db/wallet";
 import LoadingButton from "@/client/components/common/loading-button";
 import { useTranslation } from "react-i18next";
@@ -99,10 +101,10 @@ export default function EditWalletModal({
   // Create mutations for wallet operations
   const { t } = useTranslation("finances");
   const createWallet = useMutation<any, NewWallet>("/api/wallets", "POST", {
-    invalidates: [["wallets"], ["stats"]],
+    invalidates: LEDGER_KEYS,
   });
   const updateWallet = useMutation<any, Wallet>(`/api/wallets/${id}`, "POST", {
-    invalidates: [["wallets"], ["stats"]],
+    invalidates: LEDGER_KEYS,
   });
   const {
     mutateAsync: deleteWallet,
@@ -112,7 +114,7 @@ export default function EditWalletModal({
     (data) => `/api/wallets/${data.id}`,
     "DELETE",
     {
-      invalidates: [["wallets"], ["stats"]],
+      invalidates: LEDGER_KEYS,
     }
   );
   const [state, dispatch] = useReducer(walletFormReducer, initialState);
@@ -120,6 +122,7 @@ export default function EditWalletModal({
 
   const { data: walletData } = useFetch<Wallet>(
     id ? `/api/wallets/${id}` : null,
+    { queryKey: ["wallets", id] },
   );
   useEffect(() => {
     if (open) {
@@ -166,15 +169,16 @@ export default function EditWalletModal({
     return hasValidName && hasValidCurrency;
   }, [state.walletName, state.currency]);
 
-  const handleDeleteWallet = async (walletId: string) => {
-    try {
+  const { ask, dialog: confirmDialog } = useConfirmDelete();
+  const handleDeleteWallet = (walletId: string) => ask({
+    title: t("delete_wallet"),
+    description: state.walletName,
+    onConfirm: async () => {
       await deleteWallet({ id: walletId });
       onDelete?.(walletId);
       onOpenChange(false);
-    } catch (error) {
-      console.error("Error deleting wallet:", error);
-    }
-  };
+    },
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -389,10 +393,9 @@ export default function EditWalletModal({
             {id ? (
               <div className="mt-4 flex flex-row items-center justify-between gap-3">
                 {onDelete && (
-                  <DeleteButton
-                    onClick={() => handleDeleteWallet(id)}
-                    disabled={deletionIsPending}
-                  />
+                  <Button type="button" variant="destructive" onClick={() => handleDeleteWallet(id)} disabled={deletionIsPending}>
+                    <Trash className="h-4 w-4" />
+                  </Button>
                 )}
                 <Button
                   type="submit"
@@ -415,6 +418,7 @@ export default function EditWalletModal({
           </form>
         )}
       </ModalContent>
+      {confirmDialog}
     </Modal>
   );
 }

@@ -8,7 +8,7 @@ import { ErrorAlert } from "@/client/components/common/error-alert"
 import { useFetch } from "@/client/hooks/use-api"
 import { StatCard, StatCardLabel, StatCardValue, StatCardDelta } from "@/client/components/ui/stat-card"
 import { useTranslation } from "react-i18next"
-import { cn, calendarDate } from "@/client/lib/utils"
+import { cn, calendarDate, formatMoney } from "@/client/lib/utils"
 
 
 type NetWorthPoint = {
@@ -89,19 +89,11 @@ export default function NetWorthChart({ className }: { className?: string | unde
             <StatCardLabel>{t("current_net_worth")}</StatCardLabel>
             <div className="flex items-baseline gap-3">
               <StatCardValue className="text-2xl">
-                {new Intl.NumberFormat("en-US", {
-                  style: "currency",
-                  currency: displayCurrency,
-                }).format(latest.netWorth)}
+                {formatMoney(latest.netWorth, displayCurrency)}
               </StatCardValue>
               {trend && delta !== undefined && (
                 <StatCardDelta trend={trend}>
-                  {delta > 0 ? "+" : ""}
-                  {new Intl.NumberFormat("en-US", {
-                    style: "currency",
-                    currency: displayCurrency,
-                    maximumFractionDigits: 0,
-                  }).format(delta)}{" "}
+                  {formatMoney(delta, displayCurrency, { digits: 0, sign: true })}{" "}
                   {t("vs_last_month")}
                 </StatCardDelta>
               )}

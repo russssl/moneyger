@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useConfirmDelete } from "@/client/components/common/confirm-delete";
 import { Button } from "@/client/components/ui/button";
 import { Plus, Pencil, Trash2, TrendingUp, TrendingDown, Tag, Download } from "lucide-react";
 import {
@@ -113,7 +114,7 @@ export default function CategoriesSettings() {
   const { t: tFinances } = useTranslation("finances");
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [isCreateMode, setIsCreateMode] = useState(false);
-  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
+  const { ask, dialog: confirmDialog } = useConfirmDelete();
   const [formData, setFormData] = useState<{ name: string; type: "income" | "expense"; iconName?: string }>({
     name: "",
     type: "expense",
@@ -165,17 +166,15 @@ export default function CategoriesSettings() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!categoryToDelete) return;
-    try {
-      await deleteCategory.mutateAsync({ id: categoryToDelete.id });
+  const confirmDelete = (category: Category) => ask({
+    title: t("delete_title"),
+    description: category.name,
+    onConfirm: async () => {
+      await deleteCategory.mutateAsync({ id: category.id });
       toast.success(tGeneral("success"));
       void refetch();
-      setCategoryToDelete(null);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : tGeneral("error"));
-    }
-  };
+    },
+  });
 
   const openEdit = (category: Category) => {
     setEditingCategory(category);
@@ -293,7 +292,7 @@ export default function CategoriesSettings() {
                         key={category.id}
                         category={category}
                         onEdit={() => openEdit(category)}
-                        onDelete={() => setCategoryToDelete(category)}
+                        onDelete={() => confirmDelete(category)}
                       />
                     ))}
                   </div>
@@ -340,7 +339,7 @@ export default function CategoriesSettings() {
                         key={category.id}
                         category={category}
                         onEdit={() => openEdit(category)}
-                        onDelete={() => setCategoryToDelete(category)}
+                        onDelete={() => confirmDelete(category)}
                       />
                     ))}
                   </div>
@@ -426,32 +425,7 @@ export default function CategoriesSettings() {
         </ModalContent>
       </Modal>
 
-      {/* Delete Confirmation Modal */}
-      <Modal open={!!categoryToDelete} onOpenChange={(open) => !open && setCategoryToDelete(null)}>
-        <ModalContent>
-          <ModalHeader>
-            <ModalTitle>{tGeneral("delete")}?</ModalTitle>
-          </ModalHeader>
-          <ModalBody>
-            <p className="text-sm text-muted-foreground">
-              Are you sure you want to delete the category &quot;{categoryToDelete?.name}&quot;?
-              This action cannot be undone.
-            </p>
-          </ModalBody>
-          <ModalFooter className="flex flex-row justify-end gap-2">
-            <Button variant="outline" onClick={() => setCategoryToDelete(null)}>
-              {tGeneral("cancel")}
-            </Button>
-            <LoadingButton 
-              variant="destructive" 
-              onClick={handleDelete}
-              loading={deleteCategory.isPending}  
-            >
-              {tGeneral("delete")}
-            </LoadingButton>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+      {confirmDialog}
 
       <LoadDefaultsModal
         open={loadDefaultsModal !== null}

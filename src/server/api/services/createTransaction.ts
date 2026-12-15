@@ -5,7 +5,7 @@ import { categories } from "@/server/db/category";
 import { transactions } from "@/server/db/transaction";
 import { type NewTransfer, transfers } from "@/server/db/transfer";
 import { wallets } from "@/server/db/wallet";
-import { incrementDigest, incrementDigestForTransfer } from "./digest";
+import { dayOf, getPeriodBounds, getTimeZone, getWalletBalances, incrementDigest, incrementDigestForTransfer } from "./digest";
 import { convertExact, saveRate } from "./rates";
 import { saveSplits, type Split } from "./splits";
 
@@ -22,6 +22,18 @@ export type TransactionInput = {
   splits?: Split[];
   type: "income" | "expense" | "transfer";
 };
+
+/**
+ * What the wallet would hold after money leaves it, counted up to the end of that day.
+ * Null when it stays at or above zero. Only warns: going below zero is allowed.
+ */
+export async function overdraftOf(userId: string, walletId: string, amount: string, date: Date) {
+  const cutoff = getPeriodBounds(dayOf(date, await getTimeZone(userId)), "day").end;
+  const balances = await getWalletBalances(userId, new Date(cutoff.getTime() + 1));
+  const balance = Number(balances.get(walletId) ?? 0);
+  const after = Math.round((balance - Number(amount)) * 100) / 100;
+  return after < 0 ? { balance, after } : null;
+}
 
 /** Records a transaction with its rate and summaries. The caller holds the user's ledger lock. */
 export async function createTransaction(tx: Tx, user: { id: string; currency?: string | null }, input: TransactionInput) {

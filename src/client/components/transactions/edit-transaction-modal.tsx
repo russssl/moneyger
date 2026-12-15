@@ -5,7 +5,7 @@ import { Button } from "@/client/components/ui/button";
 import DescriptionInput from "./description-input";
 import { Label } from "@/client/components/ui/label";
 import DatePicker from "@/client/components/common/date-picker";
-import { useReducer, useEffect } from "react";
+import { useReducer, useEffect, useState } from "react";
 import { currencies, type Currency } from "@/client/hooks/currencies";
 import AddonInput from "@/client/components/common/addon-input";
 import TransactionTypeSelect from "./transaction-type-select";
@@ -21,8 +21,16 @@ import CategorySelect from "./category-select";
 import SplitFields, { splitReady, type SplitLine } from "./split-fields";
 import { type TransactionWithCategory } from "@/server/db/transaction";
 import { toast } from "sonner";
+import { LEDGER_KEYS } from "@/client/lib/ledger";
+import { formatMoney } from "@/client/lib/utils";
 
 type TransactionType = "income" | "expense" | "transfer";
+
+type Overdraft = { code: "overdraft"; balance: number; after: number; currency: string };
+const overdraftIn = (error: Error): Overdraft | null => {
+  const details = (error as { details?: Partial<Overdraft> }).details;
+  return details?.code === "overdraft" ? (details as Overdraft) : null;
+};
 
 const LAST_WALLET = "moneyger:last-wallet";
 
@@ -111,13 +119,14 @@ export default function EditTransactionModal({
   const amount = Number(state.amount);
 
   const { data: walletsData, isLoading: isLoadingWallets } = useFetch<WalletType[]>(open ? "/api/wallets" : null, { queryKey: ["wallets", "list"] });
-  const createTransaction = useMutation<any, NewTransaction>("/api/transactions", "POST", {
-    invalidates: [["budgets"], ["transactions"], ["wallets"], ["wallets", "full"], ["stats", "net-worth"], ["stats"], ["forecast"]],
+  const createTransaction = useMutation<any, NewTransaction & { confirmOverdraft?: boolean }>("/api/transactions", "POST", {
+    invalidates: LEDGER_KEYS,
   });
   const updateTransaction = useMutation<Record<string, unknown>, unknown>(() => `/api/transactions/${transaction?.id}`, "POST", {
-    invalidates: [["budgets"], ["transactions"], ["wallets"], ["stats"], ["digests"], ["analytics"]],
+    invalidates: LEDGER_KEYS,
   });
   const editing = !!transaction;
+  const [overdraft, setOverdraft] = useState<Overdraft | null>(null);
 
   const sameWallet = selectedFirstWallet && selectedSecondWallet && selectedFirstWallet === selectedSecondWallet;
   // A transfer needs a destination; income and expenses need a category
@@ -143,6 +152,8 @@ export default function EditTransactionModal({
     });
   }, [open, defaultTab, transaction, draft?.description, draft?.amount, draft?.walletId, draft?.categoryId]);
 
+  useEffect(() => { setOverdraft(null); }, [open, state.amount, date, selectedFirstWallet, transactionType]);
+
   // Most entries go to the same wallet as the one before
   useEffect(() => {
     if (!open || transaction || selectedFirstWallet || !walletsData?.length) return;
@@ -151,7 +162,7 @@ export default function EditTransactionModal({
     if (wallet) dispatch({ type: "set", field: "selectedFirstWallet", value: wallet.id });
   }, [open, transaction, selectedFirstWallet, walletsData]);
 
-  const addTransaction = () => {
+  const addTransaction = (confirmOverdraft = false) => {
     if (!selectedFirstWallet || !date) return;
 
     const parts = transactionType !== "transfer" && splits ? splits.map((s) => ({ categoryId: s.categoryId, amount: Number(s.amount) })) : undefined;
@@ -182,6 +193,7 @@ export default function EditTransactionModal({
         categoryId: category,
         splits: parts,
         type: transactionType,
+        confirmOverdraft: confirmOverdraft || undefined,
       },
       {
         onSuccess: (result) => {
@@ -189,7 +201,11 @@ export default function EditTransactionModal({
           onSave?.(result);
           onOpenChange(false);
         },
-        onError: (error) => toast.error(error.message),
+        onError: (error) => {
+          const warning = overdraftIn(error);
+          if (warning) setOverdraft(warning);
+          else toast.error(error.message);
+        },
       }
     );
   };
@@ -210,7 +226,7 @@ export default function EditTransactionModal({
     // Enter in a text field saves; on buttons and pickers it keeps its usual meaning
     if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") {
       event.preventDefault();
-      if (canSave && !createTransaction.isPending && !updateTransaction.isPending) addTransaction();
+      if (canSave && !createTransaction.isPending && !updateTransaction.isPending) addTransaction(!!overdraft);
       return;
     }
 
@@ -339,6 +355,11 @@ export default function EditTransactionModal({
                       {t("same_wallet_warning")}
                     </div>
                   )}
+                  {overdraft && (
+                    <div className="border-l-2 border-negative py-1 pl-3 text-sm" role="alert">
+                      {t("overdraft_warning", { wallet: firstWallet?.name ?? "", after: formatMoney(overdraft.after, overdraft.currency), balance: formatMoney(overdraft.balance, overdraft.currency) })}
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <Label>{tGeneral("description")}</Label>
                     <DescriptionInput
@@ -389,12 +410,12 @@ export default function EditTransactionModal({
           </Button>
           {wallets.length > 0 && (
             <LoadingButton 
-              onClick={addTransaction} 
+              onClick={() => addTransaction(!!overdraft)}
               disabled={!canSave} 
               loading={createTransaction.isPending || updateTransaction.isPending} 
               className="flex-1 sm:flex-initial sm:min-w-28"
             >
-              {tService("save")}
+              {overdraft ? t("save_anyway") : tService("save")}
             </LoadingButton>
           )}
         </ModalFooter>
