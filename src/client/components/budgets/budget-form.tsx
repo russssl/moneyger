@@ -70,7 +70,7 @@ export default function BudgetForm({ open, onOpenChange, data, editing }: {
         </ModalBody>
         <ModalFooter className="flex flex-row justify-end gap-2">
           {editing?.budgetId && (
-            <Button variant="ghost" className="mr-auto text-negative" disabled={remove.isPending} onClick={() => ask({ title: t("delete_title"), description: editing.name, onConfirm: async () => { await remove.mutateAsync({ id: editing.budgetId! }); onOpenChange(false) } })}>
+            <Button variant="outline" className="mr-auto text-negative hover:text-negative" disabled={remove.isPending} onClick={() => ask({ title: t("delete_title"), description: editing.name, onConfirm: async () => { await remove.mutateAsync({ id: editing.budgetId! }); onOpenChange(false) } })}>
               {t("remove")}
             </Button>
           )}

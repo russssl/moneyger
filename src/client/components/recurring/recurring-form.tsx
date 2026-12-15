@@ -47,6 +47,15 @@ function Choice({ label, value, onChange, options }: {
   )
 }
 
+function Toggle({ id, label, hint, checked, onChange }: { id: string; label: string; hint: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label htmlFor={id} title={hint} className="flex cursor-pointer items-center justify-between gap-4 px-3 py-1.5 text-sm">
+      {label}
+      <Switch id={id} checked={checked} onCheckedChange={onChange} className="scale-90" />
+    </label>
+  )
+}
+
 export default function RecurringForm({ open, onOpenChange, draft, item }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -158,31 +167,11 @@ export default function RecurringForm({ open, onOpenChange, draft, item }: {
               />
             </div>
           </div>
-          <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
-            <div>
-              <Label htmlFor="recurring-auto">{t("auto_post")}</Label>
-              <p className="text-xs text-muted-foreground">{t("auto_post_hint")}</p>
-            </div>
-            <Switch id="recurring-auto" checked={form.autoPost} onCheckedChange={(autoPost) => set({ autoPost })} />
+          <div className="divide-y rounded-lg border">
+            <Toggle id="recurring-auto" label={t("auto_post")} hint={t("auto_post_hint")} checked={form.autoPost} onChange={(autoPost) => set({ autoPost })} />
+            {!form.autoPost && <Toggle id="recurring-flexible" label={t("flexible")} hint={t("flexible_hint")} checked={form.flexible} onChange={(flexible) => set({ flexible })} />}
+            {!form.autoPost && !isTransfer && <Toggle id="recurring-variable" label={t("variable")} hint={t("variable_hint")} checked={form.variable} onChange={(variable) => set({ variable })} />}
           </div>
-          {!form.autoPost && (
-            <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
-              <div>
-                <Label htmlFor="recurring-flexible">{t("flexible")}</Label>
-                <p className="text-xs text-muted-foreground">{t("flexible_hint")}</p>
-              </div>
-              <Switch id="recurring-flexible" checked={form.flexible} onCheckedChange={(flexible) => set({ flexible })} />
-            </div>
-          )}
-          {!form.autoPost && !isTransfer && (
-            <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
-              <div>
-                <Label htmlFor="recurring-variable">{t("variable")}</Label>
-                <p className="text-xs text-muted-foreground">{t("variable_hint")}</p>
-              </div>
-              <Switch id="recurring-variable" checked={form.variable} onCheckedChange={(variable) => set({ variable })} />
-            </div>
-          )}
         </ModalBody>
         <ModalFooter className="flex flex-row justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>{tGeneral("cancel")}</Button>

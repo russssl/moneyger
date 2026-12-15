@@ -2,6 +2,7 @@ import { Pencil } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/client/components/ui/button"
 import { Icon } from "@/client/components/ui/icon-picker"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/client/components/ui/tooltip"
 import { useFetch } from "@/client/hooks/use-api"
 import { useWalletColors } from "@/client/hooks/use-wallet-colors"
 import { cn, formatMoney } from "@/client/lib/utils"
@@ -18,7 +19,7 @@ export type BudgetItem = {
   average: number | null
 }
 
-export type Budgets = { currency: string; day: number; daysInMonth: number; items: BudgetItem[] }
+export type Budgets = { currency: string; day: number; daysInMonth: number; total: number; items: BudgetItem[] }
 
 export const useBudgets = () => useFetch<Budgets>("/api/budgets", { queryKey: ["budgets"] })
 
@@ -32,6 +33,18 @@ export function budgetState(item: BudgetItem, data: Budgets) {
   return item.count >= 3 && data.day >= 7 && projected > limit * 1.05 ? "fast" : "fine"
 }
 
+export function ShareTip({ children, name }: { children: React.ReactNode; name: string }) {
+  const { t } = useTranslation("budgets")
+  return (
+    <TooltipProvider delayDuration={100}>
+      <Tooltip>
+        <TooltipTrigger type="button" className="cursor-help underline decoration-dotted underline-offset-2">{children}</TooltipTrigger>
+        <TooltipContent className="max-w-60">{t("share_hint", { name })}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  )
+}
+
 function Row({ item, data, onEdit }: { item: BudgetItem; data: Budgets; onEdit?: (item: BudgetItem) => void }) {
   const { t } = useTranslation("budgets")
   const color = useWalletColors()
@@ -39,6 +52,7 @@ function Row({ item, data, onEdit }: { item: BudgetItem; data: Budgets; onEdit?:
   const state = budgetState(item, data)
   // When overspent, the bar is the whole spend and the limit falls inside it
   const scale = Math.max(limit, item.spent)
+  const share = data.total > 0 ? Math.round((item.spent / data.total) * 100) : null
 
   return (
     <li className="flex items-center gap-3 border-b py-4">
@@ -72,6 +86,7 @@ function Row({ item, data, onEdit }: { item: BudgetItem; data: Budgets; onEdit?:
             : state === "fast"
               ? t("fast", { amount: money((item.spent / data.day) * data.daysInMonth, data.currency) })
               : t("left", { amount: money(limit - item.spent, data.currency) })}
+          {share !== null && <span className="text-muted-foreground"> · <ShareTip name={item.name}>{t("share", { percent: share === 0 && item.spent > 0 ? "<1" : share })}</ShareTip></span>}
         </p>
       </div>
       {onEdit && (

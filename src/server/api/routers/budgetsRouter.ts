@@ -77,7 +77,9 @@ budgetsRouter.get("/", authenticated, async (c) => {
     };
   });
 
-  return c.json({ currency, day: now.day, daysInMonth: now.daysInMonth, items });
+  const total = rows.filter((r) => r.month === month).reduce((sum, r) => sum + Number(r.amount), 0);
+
+  return c.json({ currency, day: now.day, daysInMonth: now.daysInMonth, total: Number(total.toFixed(2)), items });
 });
 
 // Spending per budgeted category for each month of a range, against today's limits

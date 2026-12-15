@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next"
 import { AppLayout } from "@/client/components/app-layout"
 import BudgetForm from "@/client/components/budgets/budget-form"
 import { BudgetRows, money, useBudgets, type BudgetItem } from "@/client/components/budgets/budget-rows"
+import { TopSpending } from "@/client/components/budgets/top-spending"
 import { ErrorAlert } from "@/client/components/common/error-alert"
 import { NoItems } from "@/client/components/common/no-items"
 import { PageContainer, PageHeading } from "@/client/components/layout/page-heading"
@@ -41,7 +42,6 @@ function BudgetsContent() {
   const [editing, setEditing] = useState<BudgetItem>()
 
   const set = data?.items.filter((item) => item.amount !== null).sort((a, b) => b.spent / b.amount! - a.spent / a.amount!) ?? []
-  const unbudgeted = data?.items.filter((item) => item.amount === null).reduce((sum, item) => sum + item.spent, 0) ?? 0
   const limit = set.reduce((sum, item) => sum + item.amount!, 0)
   const spent = set.reduce((sum, item) => sum + item.spent, 0)
 
@@ -64,7 +64,7 @@ function BudgetsContent() {
           <div className="border-t-2 border-foreground/80">
             <BudgetRows items={set} data={data} onEdit={(item) => { setEditing(item); setOpen(true) }} />
           </div>
-          {unbudgeted > 0 && <p className="text-sm text-muted-foreground">{t("unbudgeted", { amount: money(unbudgeted, data.currency) })}</p>}
+          <TopSpending data={data} onSetBudget={(item) => { setEditing(item); setOpen(true) }} />
         </>
       )}
       {data && <BudgetForm open={open} onOpenChange={setOpen} data={data} editing={editing} />}

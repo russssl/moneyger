@@ -5,12 +5,14 @@ export function useAuth() {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["session"],
     queryFn: async () => {
-      const { data: session } = await authClient.getSession()
+      const { data: session, error } = await authClient.getSession()
+      // A failed request isn't a logout: throwing keeps the last known session and retries
+      if (error && error.status !== 401 && error.status !== 403) throw new Error(error.message ?? "Session request failed")
       return session ?? null
     },
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: true,
-    retry: false,
+    retry: 4,
   })
 
   return {
