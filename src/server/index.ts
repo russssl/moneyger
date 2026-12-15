@@ -214,6 +214,7 @@ app.use("/assets/*", serveStatic({ root: distDir }))
 app.use("/favicon.ico", serveStatic({ root: distDir }))
 app.use("/favicon.svg", serveStatic({ root: distDir }))
 app.use("/icons/*", serveStatic({ root: distDir }))
+app.use("/screenshots/*", serveStatic({ root: distDir }))
 app.use("/sw.js", serveStatic({ root: distDir }))
 app.use("/manifest.webmanifest", serveStatic({ root: distDir }))
 
