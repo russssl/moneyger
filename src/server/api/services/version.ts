@@ -43,7 +43,6 @@ async function refresh() {
       ? { version: body.tag_name.replace(/^v/, ""), url: body.html_url ?? `https://github.com/${REPO}/releases` }
       : null
   } catch {
-    // Offline or rate limited: keep the last known release
   }
 }
 

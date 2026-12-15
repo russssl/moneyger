@@ -1,5 +1,6 @@
 import { useId, useState } from "react"
 import { Input } from "@/client/components/ui/input"
+import { Popover, PopoverAnchor, PopoverContent } from "@/client/components/ui/popover"
 import { useFetch } from "@/client/hooks/use-api"
 import { cn } from "@/client/lib/utils"
 
@@ -32,34 +33,40 @@ export default function DescriptionInput({ type, value, onChange, onPick, placeh
   }
 
   return (
-    <div>
-      <Input
-        placeholder={placeholder}
-        value={value}
-        className="w-full"
-        autoComplete="off"
-        role="combobox"
-        aria-expanded={matches.length > 0}
-        aria-controls={id}
-        aria-activedescendant={matches[active] ? `${id}-${active}` : undefined}
-        onChange={(e) => { onChange(e.target.value); setOpen(true); setActive(-1) }}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(e) => {
-          if (!matches.length) return
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault()
-            setActive((i) => e.key === "ArrowDown" ? Math.min(i + 1, matches.length - 1) : Math.max(i - 1, -1))
-          } else if (e.key === "Enter" && matches[active]) {
-            // Takes the suggestion; without one highlighted, Enter still saves
-            e.preventDefault()
-            e.stopPropagation()
-            pick(matches[active])
-          }
-        }}
-      />
-      {/* In the flow rather than floating, so the dialog can't clip it */}
-      {matches.length > 0 && (
-        <ul id={id} role="listbox" className="mt-1 border">
+    <Popover open={matches.length > 0} onOpenChange={(next) => !next && setOpen(false)}>
+      <PopoverAnchor asChild>
+        <Input
+          placeholder={placeholder}
+          value={value}
+          className="w-full"
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={matches.length > 0}
+          aria-controls={id}
+          aria-activedescendant={matches[active] ? `${id}-${active}` : undefined}
+          onChange={(e) => { onChange(e.target.value); setOpen(true); setActive(-1) }}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            if (!matches.length) return
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault()
+              setActive((i) => e.key === "ArrowDown" ? Math.min(i + 1, matches.length - 1) : Math.max(i - 1, -1))
+            } else if (e.key === "Enter" && matches[active]) {
+              // Takes the suggestion; without one highlighted, Enter still saves
+              e.preventDefault()
+              e.stopPropagation()
+              pick(matches[active])
+            }
+          }}
+        />
+      </PopoverAnchor>
+      <PopoverContent
+        align="start"
+        className="w-[var(--radix-popper-anchor-width)] rounded-none p-0"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
+        <ul id={id} role="listbox">
           {matches.map((s, i) => (
             <li
               key={s.description}
@@ -74,7 +81,7 @@ export default function DescriptionInput({ type, value, onChange, onPick, placeh
             </li>
           ))}
         </ul>
-      )}
-    </div>
+      </PopoverContent>
+    </Popover>
   )
 }
