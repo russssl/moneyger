@@ -65,17 +65,22 @@ function accountOf(forecast: Forecast, lane?: Lane): Account | undefined {
   const lanes = lane ? [lane] : forecast.wallets.filter((w) => !w.isSaving)
   const rates = lanes.map((l) => (lane ? 1 : forecast.toMain[l.currency]))
   if (!lanes.length || rates.some((rate) => !rate)) return undefined
+  const now = lanes.reduce((sum, l, k) => sum + (l.history[l.history.length - 1]?.balance ?? 0) * rates[k]!, 0)
 
-  const dates = lanes[0]!.points.map((p) => p.date)
-  const total = (value: (l: Lane, i: number) => number) => dates.map((_, i) => lanes.reduce((sum, l, k) => sum + value(l, i) * rates[k]!, 0))
+  // The wallets together come from the same runs; adding up each one's cautious guess would assume they all go badly at once
+  if (!lane) {
+    const total = forecast.spendable
+    if (!total) return undefined
+    return { currency: forecast.currency, now, dates: total.map((p) => p.date), expected: total.map((p) => p.expected), low: total.map((p) => p.low) }
+  }
   // Without what-ifs, so trying one item doesn't change what the others look like
-  const middle = (l: Lane, i: number) => l.baseline?.[i] ?? l.points[i]!.expected
+  const middle = (i: number) => lane.baseline?.[i] ?? lane.points[i]!.expected
   return {
-    currency: lane ? lane.currency : forecast.currency,
-    now: lanes.reduce((sum, l, k) => sum + (l.history[l.history.length - 1]?.balance ?? 0) * rates[k]!, 0),
-    dates,
-    expected: total(middle),
-    low: total((l, i) => middle(l, i) - (l.points[i]!.expected - l.points[i]!.low)),
+    currency: lane.currency,
+    now,
+    dates: lane.points.map((p) => p.date),
+    expected: lane.points.map((_, i) => middle(i)),
+    low: lane.points.map((p, i) => middle(i) - (p.expected - p.low)),
   }
 }
 

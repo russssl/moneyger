@@ -1,8 +1,10 @@
+import { createHash } from "crypto";
 import { zValidator } from "@hono/zod-validator";
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { DateTime } from "luxon";
 import { z } from "zod";
+import { redis } from "@/server/api/cache/cache";
 import db from "@/server/db";
 import { walletDigest } from "@/server/db/digest";
 import { recurring } from "@/server/db/recurring";
@@ -13,7 +15,7 @@ import { wishlist } from "@/server/db/wishlist";
 import { wallets } from "@/server/db/wallet";
 import { authenticated, type AuthVariables, getUserData } from "../authenticate";
 import { getTimeZone, getWalletBalances } from "../services/digest";
-import { enoughHistory, everydayWeeks, nextPayday, replay, scheduledEvents, simulate, type Event, type PastExpense, type Rule } from "../services/forecast";
+import { dailyExpected, detectRepeats, enoughHistory, everydayAll, nextPayday, replay, REPLAY_VERSION, scheduledEvents, simulate, type Event, type PastExpense, type Replay, type Rule } from "../services/forecast";
 import { getConverter } from "../services/rates";
 import { confirmedAmounts } from "../services/recurring";
 import { localTime } from "../services/timezone";
@@ -21,8 +23,27 @@ import { localTime } from "../services/timezone";
 const forecastRouter = new Hono<AuthVariables>();
 
 const PAST_DAYS = 45;
-// Twelve monthly replays, each needing 16 weeks of spending before it
-const REPLAY_HISTORY_DAYS = 12 * 30 + 113;
+// Replays start up to about a year back, each needing up to a year of history before it
+const REPLAY_HISTORY_DAYS = 30 + 14 * 24 + 372;
+
+const REPLAY_CACHE_SECONDS = 2 * 24 * 60 * 60;
+
+/**
+ * The replay is the slow part and only changes with the data it reads, so it is kept under a hash of exactly that.
+ * Any new transaction, rule or balance gives a new key; a missing cache just means computing it.
+ */
+async function cachedReplay(userId: string, inputs: unknown, compute: () => Map<string, Replay>) {
+  const key = `forecast:replay:${REPLAY_VERSION}:${userId}:${createHash("sha1").update(JSON.stringify(inputs)).digest("hex")}`;
+  try {
+    const hit = await (await redis()).get(key);
+    if (hit) return new Map(JSON.parse(hit) as [string, Replay][]);
+  } catch { /* without the cache it is only slower */ }
+  const result = compute();
+  try {
+    await (await redis()).setEx(key, REPLAY_CACHE_SECONDS, JSON.stringify([...result]));
+  } catch { /* as above */ }
+  return result;
+}
 
 const whatIf = z.object({
   walletId: z.string(),
@@ -47,7 +68,7 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
   const horizon = Math.round(DateTime.fromISO(end).diff(DateTime.fromISO(today), "days").days);
 
   const localDay = sql<string>`to_char(${localTime(transactions.transaction_date, zone)}, 'YYYY-MM-DD')`;
-  const [owned, balances, rules, past, [first], digests, [profile], convert, priced] = await Promise.all([
+  const [owned, balances, rules, past, starts, digests, [profile], convert, priced] = await Promise.all([
     db.select().from(wallets).where(and(eq(wallets.userId, user.id), isNull(wallets.archivedAt))),
     getWalletBalances(user.id),
     db.select().from(recurring).where(eq(recurring.userId, user.id)),
@@ -57,6 +78,7 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
       type: transactions.type,
       date: localDay,
       amount: transactions.amount,
+      description: transactions.description,
       recurringId: transactions.recurringId,
       toWalletId: transfers.toWalletId,
       received: transfers.amountReceived,
@@ -65,11 +87,12 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
       .leftJoin(transfers, eq(transfers.transactionId, transactions.id))
       .where(and(
         eq(transactions.userId, user.id),
-        inArray(transactions.type, ["income", "expense", "transfer"]),
+        inArray(transactions.type, ["income", "expense", "transfer", "adjustment"]),
         gte(transactions.transaction_date, now.minus({ days: REPLAY_HISTORY_DAYS }).toJSDate()),
       )),
-    db.select({ day: sql<string | null>`to_char(min(${walletDigest.day}), 'YYYY-MM-DD')` }).from(walletDigest)
-      .where(and(eq(walletDigest.userId, user.id), sql`${walletDigest.count} <> 0`)),
+    db.select({ walletId: walletDigest.walletId, day: sql<string>`to_char(min(${walletDigest.day}), 'YYYY-MM-DD')` }).from(walletDigest)
+      .where(and(eq(walletDigest.userId, user.id), sql`${walletDigest.count} <> 0`))
+      .groupBy(walletDigest.walletId),
     db.select({
       walletId: walletDigest.walletId,
       day: sql<string>`to_char(${walletDigest.day}, 'YYYY-MM-DD')`,
@@ -89,32 +112,44 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
     const from = byId.get(r.walletId)!;
     const to = r.toWalletId ? byId.get(r.toWalletId) : undefined;
     if (to && to.currency !== from.currency) received = (await getConverter(to.currency))(amount, from.currency);
-    return { ...r, amount, received, history };
+    return { ...r, amount, received, history, createdOn: DateTime.fromJSDate(r.createdAt).setZone(zone).toISODate()! };
   }));
 
-  const historyDays = first?.day ? Math.round(DateTime.fromISO(today).diff(DateTime.fromISO(first.day), "days").days) : 0;
+  // Each wallet is judged by its own history, so a new wallet in an old account isn't padded with empty months
+  const firstDays = new Map(starts.filter((s) => byId.has(s.walletId)).map((s) => [s.walletId, s.day]));
+  const daysSince = (first: string) => Math.round(DateTime.fromISO(today).diff(DateTime.fromISO(first), "days").days);
+  const firstDay = [...firstDays.values()].sort()[0];
+  const historyDays = firstDay ? daysSince(firstDay) : 0;
+  const walletHistory = new Map([...firstDays].map(([id, first]) => [id, daysSince(first)]));
+
+  // A wallet's first correction, on its first day, is its opening balance rather than money that moved
+  const openings = new Map<string, string>();
+  for (const p of past) if (p.type === "adjustment" && !(openings.get(p.walletId)! <= p.date)) openings.set(p.walletId, p.date);
+  const isOpening = (walletId: string, date: string) => {
+    const first = firstDays.get(walletId);
+    return openings.get(walletId) === date && !!first && Math.abs(daysSince(first) - daysSince(date)) <= 1;
+  };
+
   // Money out is positive; a transfer is out of one wallet and into the other
   const movements = past.flatMap((p): PastExpense[] => {
-    const base = { walletId: p.walletId, categoryId: p.categoryId, date: p.date, recurring: p.recurringId !== null };
+    const base = { walletId: p.walletId, categoryId: p.categoryId, date: p.date, recurring: p.recurringId !== null, description: p.description };
     const amount = Number(p.amount);
     if (p.type === "expense") return [{ ...base, amount, flow: "expense" }];
     if (p.type === "income") return [{ ...base, amount: -amount, flow: "income" }];
-    const out: PastExpense = { ...base, amount, flow: "transferOut" };
-    return p.toWalletId ? [out, { ...base, walletId: p.toWalletId, amount: -Number(p.received), flow: "transferIn" }] : [out];
+    if (p.type === "adjustment") return isOpening(p.walletId, p.date) ? [] : [{ ...base, amount: -amount, flow: "adjustment" }];
+    const out: PastExpense = { ...base, amount, flow: "transferOut", counterpart: p.toWalletId };
+    return p.toWalletId ? [out, { ...base, walletId: p.toWalletId, amount: -Number(p.received), flow: "transferIn", counterpart: p.walletId }] : [out];
   });
-  const expenses = movements.filter((m) => m.flow === "expense");
-  const weeks = new Map(owned.map((w) => [
-    w.id,
-    enoughHistory(historyDays) ? everydayWeeks(movements.filter((e) => e.walletId === w.id), active, today, historyDays) : [],
-  ]));
+  // Bills that keep coming back without being set up are scheduled like the ones that were
+  const known = [...active, ...detectRepeats(movements, active, today)];
+  const routine = everydayAll(movements, known, today, walletHistory);
 
-  const walletInput = owned.map((w) => ({
-    id: w.id,
-    balance: Number(balances.get(w.id) ?? 0),
-    isSaving: !!w.isSavingAccount,
-    goal: Number(w.savingAccountGoal ?? 0),
-  }));
-  const scheduled = scheduledEvents(active, today, end);
+  const walletInput = owned.map((w) => {
+    let toMain: number | undefined;
+    try { toMain = convert(1, w.currency); } catch { /* no rate for it */ }
+    return { id: w.id, balance: Number(balances.get(w.id) ?? 0), isSaving: !!w.isSavingAccount, goal: Number(w.savingAccountGoal ?? 0), toMain };
+  });
+  const scheduled = scheduledEvents(known, today, end, movements);
   const extra: Event[] = input.whatIf.filter((e) => byId.has(e.walletId) && e.date > today && e.date <= end).map((e) => ({ ...e, kind: "whatif" }));
   // Replay first: how wrong past predictions were decides how wide each wallet's range is
   const round = (value: number) => Math.round(value * 100) / 100;
@@ -131,19 +166,22 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
     }
     return [wallet.id, byDay];
   }));
-  const checked = new Map(owned.map((wallet) => [
-    wallet.id,
-    first?.day
-      ? replay(wallet.id, (date) => actuals.get(wallet.id)!.get(date) ?? 0, active, movements, today, first.day)
-      : { line: [], checkpoints: [], spread: 1 },
-  ]));
-  const spread = new Map([...checked].map(([id, result]) => [id, result.spread]));
+  const replayed = await cachedReplay(user.id, { today, active, movements, firstDays: [...firstDays], actuals: [...actuals].map(([id, days]) => [id, [...days]]) },
+    () => replay((walletId, date) => actuals.get(walletId)!.get(date) ?? 0, active, movements, today, firstDays));
+  const none: Replay = { line: [], checkpoints: [], calibration: [] };
+  const checked = new Map(owned.map((wallet) => [wallet.id, replayed.get(wallet.id) ?? none]));
+  const calibration = new Map([...checked].map(([id, result]) => [id, result.calibration]));
 
-  const forecasts = simulate(walletInput, [...scheduled, ...extra], weeks, today, horizon, spread);
-  const baseline = extra.length ? simulate(walletInput, scheduled, weeks, today, horizon, spread) : null;
+  const result = simulate(walletInput, [...scheduled, ...extra], routine, today, horizon, calibration);
+  const baseline = extra.length ? simulate(walletInput, scheduled, routine, today, horizon, calibration) : result;
+  const forecasts = result.wallets;
 
   // Safe to spend: spendable money, minus what is already committed before payday, minus usual spending until then
   const payday = nextPayday(today, profile?.payday ?? null, scheduled);
+  const savings = new Set(owned.filter((w) => w.isSavingAccount).map((w) => w.id));
+  // Spending and money put away by hand; irregular income isn't counted on for what is safe to spend
+  const outgoing = movements.filter((m) => m.flow === "expense" || (m.flow === "adjustment" && m.amount > 0) || (m.flow === "transferOut" && m.counterpart && savings.has(m.counterpart)));
+  const spending = everydayAll(outgoing, known, today, walletHistory);
   let available = 0;
   let committed = 0;
   let usual = 0;
@@ -154,10 +192,7 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
     for (const e of [...scheduled, ...extra]) {
       if (e.walletId === wallet.id && e.date < payday && e.kind !== "income") committed -= convert(e.samples ? Math.min(e.amount, ...e.samples) : e.amount, own);
     }
-    // Spending only: irregular income isn't counted on for what is safe to spend
-    const history = enoughHistory(historyDays) ? everydayWeeks(expenses.filter((e) => e.walletId === wallet.id), active, today, historyDays).flat() : [];
-    const daily = history.length ? history.reduce((a, b) => a + b, 0) / history.length : 0;
-    usual += convert(daily * untilPayday, own);
+    usual += convert(dailyExpected(spending, wallet.id) * untilPayday, own);
   }
 
   // Past predictions added up across wallets, in the main currency
@@ -186,8 +221,10 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
     today,
     historyDays,
     enoughHistory: enoughHistory(historyDays),
-    hasIncome: active.some((r) => r.type === "income"),
+    hasIncome: known.some((r) => r.type === "income"),
     safeToSpend: { amount: round(available - committed - usual), available: round(available), committed: round(committed), usual: round(usual), payday },
+    // Without what-ifs, so trying one doesn't change what the wishlist plans with
+    spendable: baseline.total,
     wallets: forecasts.map((forecast) => {
       const wallet = byId.get(forecast.walletId)!;
       const history = [...actuals.get(wallet.id)!].filter(([date]) => date >= pastStart).reverse().map(([date, balance]) => ({ date, balance }));
@@ -199,7 +236,7 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
         isSaving: !!wallet.isSavingAccount,
         history,
         replay: checked.get(wallet.id)!,
-        baseline: baseline?.find((b) => b.walletId === wallet.id)?.points.map((p) => p.expected) ?? null,
+        baseline: extra.length ? baseline.wallets.find((b) => b.walletId === wallet.id)!.points.map((p) => p.expected) : null,
       };
     }),
   });

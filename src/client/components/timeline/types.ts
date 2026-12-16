@@ -18,8 +18,7 @@ export type Lane = {
   /** What earlier forecasts predicted, replayed from the data known then */
   replay: {
     line: { date: string; expected: number }[]
-    checkpoints: { from: string; date: string; predicted: number; low: number; high: number; actual: number; hit: boolean; rawHit: boolean }[]
-    spread: number
+    checkpoints: { from: string; date: string; predicted: number; actual: number }[]
   }
 }
 
@@ -34,5 +33,7 @@ export type Forecast = {
   enoughHistory: boolean
   hasIncome: boolean
   safeToSpend: { amount: number; available: number; committed: number; usual: number; payday: string }
+  /** Everything that isn't savings added up in the main currency, from the same runs, without what-ifs */
+  spendable: { date: string; expected: number; low: number; high: number }[] | null
   wallets: Lane[]
 }

@@ -25,7 +25,7 @@ type Filter = { userId: string; from: Date; to: Date; currency: string; zone: st
  */
 const rowsCte = ({ userId, from, to, currency, zone, walletId, type }: Filter) => sql`rows as (
   select ${transactions.id} as id, ${transactions.type} as type, ${transactions.transaction_date} as at,
-    ${transactions.description} as description, ${transactions.categoryId} as category_id,
+    ${transactions.description} as description, ${transactions.categoryId} as category_id, ${transactions.recurringId} as recurring_id,
     coalesce(${savedAmount}, 0)::float8 as amount,
     ${localTime(transactions.transaction_date, zone)} as local
   from ${transactions}
@@ -632,6 +632,63 @@ export async function getBehavioralAnalytics(
           day: payday,
         },
     totalTransactions,
+    ...(await dayPatterns(filter, payday ?? null)),
+  };
+}
+
+const AFTER_PAY_DAYS = 7;
+
+/**
+ * Patterns counted per day rather than per purchase, over the days of the period so far:
+ * days with no spending at all, a weekend day against a weekday, and the week after pay against the rest.
+ * Bills paid by a recurring item are left out: they fall on fixed dates, so they say nothing about habits.
+ * Payday is the chosen day of the month in months where income came then; without one, each month's biggest
+ * income counts if it is at least half the biggest of the period, so a refund doesn't pass for pay.
+ */
+async function dayPatterns(filter: Filter, payday: number | null) {
+  const rows = await query<{ day: string; spent: number | null; income: number | null }>(sql`
+    with ${rowsCte(filter)}
+    select to_char(local, 'YYYY-MM-DD') as day,
+      sum(amount) filter (where type = 'expense' and recurring_id is null) as spent,
+      max(amount) filter (where type = 'income') as income
+    from rows group by 1`);
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+
+  const first = DateTime.fromJSDate(filter.from, { zone: filter.zone }).startOf("day");
+  const last = DateTime.fromJSDate(new Date(Math.min(filter.to.getTime(), Date.now())), { zone: filter.zone }).startOf("day");
+  const days: { date: DateTime; spent: number }[] = [];
+  for (let date = first; date <= last; date = date.plus({ days: 1 })) days.push({ date, spent: byDay.get(date.toISODate()!)?.spent ?? 0 });
+  if (!days.length) return { noSpend: null, weekend: null, afterPay: null };
+
+  let streak = 0;
+  let longest = 0;
+  for (const d of days) {
+    streak = d.spent > 0 ? 0 : streak + 1;
+    longest = Math.max(longest, streak);
+  }
+
+  const perDay = (list: typeof days) => (list.length ? Number((list.reduce((sum, d) => sum + d.spent, 0) / list.length).toFixed(2)) : 0);
+  const weekendDays = days.filter((d) => d.date.weekday >= 6);
+  const weekDays = days.filter((d) => d.date.weekday <= 5);
+
+  const incomes = rows.filter((r) => (r.income ?? 0) > 0);
+  const biggest = Math.max(0, ...incomes.map((r) => r.income!));
+  const payDays = new Map<string, string>();
+  for (const r of incomes) {
+    const month = r.day.slice(0, 7);
+    const date = DateTime.fromISO(r.day);
+    const onPayday = payday !== null && date.day === Math.min(payday, date.daysInMonth!);
+    const looksLikePay = payday === null && r.income! >= biggest / 2 && (!payDays.has(month) || (byDay.get(payDays.get(month)!)!.income ?? 0) < r.income!);
+    if (onPayday || looksLikePay) payDays.set(month, r.day);
+  }
+  const starts = [...payDays.values()].map((d) => DateTime.fromISO(d, { zone: filter.zone }));
+  const afterPay = (date: DateTime) => starts.some((start) => date >= start && date < start.plus({ days: AFTER_PAY_DAYS }));
+  const paid = days.filter((d) => afterPay(d.date));
+
+  return {
+    noSpend: { days: days.filter((d) => d.spent <= 0).length, of: days.length, longest },
+    weekend: weekendDays.length && weekDays.length ? { perDay: perDay(weekendDays), weekdayPerDay: perDay(weekDays) } : null,
+    afterPay: paid.length && paid.length < days.length ? { perDay: perDay(paid), restPerDay: perDay(days.filter((d) => !afterPay(d.date))), payDays: starts.length } : null,
   };
 }
 

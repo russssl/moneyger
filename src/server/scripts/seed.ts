@@ -1,6 +1,7 @@
 // Fills the demo account with sample data. Run `pnpm db:migrate` first on a new database.
 // Running it again replaces the demo user's wallets and categories.
-// `--demo` creates one believable personal account; without it, bulk random data for load testing.
+// `--demo` creates one believable personal account; `--realistic` a year of a typical earner
+// (same data every run, for judging the forecast); without either, bulk random data for load testing.
 import crypto from "crypto";
 import { eq, sql } from "drizzle-orm";
 import { DateTime } from "luxon";
@@ -8,8 +9,11 @@ import { auth } from "@/server/lib/auth";
 import { rebuildDigests } from "../api/services/digest";
 import db from "../db";
 import { categories, recurring, transactions, transfers, user, wallets } from "../db/schema";
+import { realisticYear, OPENING, type Place } from "./realistic-year";
 
-const EMAIL = "demo@demo.com";
+const REALISTIC = process.argv.includes("--realistic");
+const EMAIL = REALISTIC ? "realistic@demo.com" : "demo@demo.com";
+const MAIN_CURRENCY = REALISTIC ? "USD" : "USD";
 const PASSWORD = "Tr0ub4dor&3-Correct-Horse-Battery-Staple";
 const DEMO = process.argv.includes("--demo");
 const DEMO_MONTHS = 24;
@@ -24,7 +28,7 @@ const BATCH_SIZE = Number(process.env.SEED_BATCH_SIZE ?? 5_000);
 // Units of each currency per USD
 const PER_USD: Record<string, number> = { USD: 1, EUR: 0.92, GBP: 0.79, PLN: 4, JPY: 150 };
 // Share of wallets in each currency
-const CURRENCY_WEIGHTS: [string, number][] = [["USD", 0.4], ["EUR", 0.25], ["GBP", 0.12], ["PLN", 0.13], ["JPY", 0.1]];
+const CURRENCY_WEIGHTS: [string, number][] = [["USD", 0.4], ["USD", 0.25], ["GBP", 0.12], ["PLN", 0.13], ["JPY", 0.1]];
 
 type Category = {
   name: string;
@@ -78,7 +82,7 @@ async function getDemoUser() {
   if (!(await find())) {
     await auth.api.signUpEmail({ body: { email: EMAIL, password: PASSWORD, name: "Demo User" } });
   }
-  await db.update(user).set({ emailVerified: true, currency: "USD" }).where(eq(user.email, EMAIL));
+  await db.update(user).set({ emailVerified: true, currency: MAIN_CURRENCY }).where(eq(user.email, EMAIL));
   const demo = await find();
   if (!demo) throw new Error("Could not create the demo user");
   return demo;
@@ -184,7 +188,7 @@ async function createDemoAccount(userId: string) {
   const [checking, savings, travel, cash] = [
     { name: "Everyday", currency: "USD", opening: 900, goal: 0 },
     { name: "Savings", currency: "USD", opening: 1500, goal: 15000 },
-    { name: "Travel", currency: "EUR", opening: 600, goal: 0 },
+    { name: "Travel", currency: "USD", opening: 600, goal: 0 },
     { name: "Cash", currency: "PLN", opening: 800, goal: 0 },
   ].map((wallet) => ({ ...wallet, id: crypto.randomUUID() }));
 
@@ -285,12 +289,12 @@ async function createDemoAccount(userId: string) {
   console.log(`Created ${rows.length} transactions over ${DEMO_MONTHS} months`);
 }
 
-/** Transfers keep their own pair; everything else gets wallet currency to USD, the demo main currency. */
+/** Transfers keep their own pair; everything else gets wallet currency to the main currency. */
 async function createRates(userId: string) {
   await db.execute(sql`
     with per_usd(code, value) as (select key, value::numeric from json_each_text(${JSON.stringify(PER_USD)}::json))
     insert into transaction_rate (transaction_id, "from", "to", rate)
-    select t.id, w.currency, coalesce(dest.currency, 'USD'), coalesce(f.exchange_rate, 1 / p.value)
+    select t.id, w.currency, coalesce(dest.currency, ${MAIN_CURRENCY}), coalesce(f.exchange_rate, ${PER_USD[MAIN_CURRENCY]!} / p.value)
     from "transaction" t
     join wallet w on w.id = t.wallet_id
     join per_usd p on p.code = w.currency
@@ -299,12 +303,53 @@ async function createRates(userId: string) {
     where t.user_id = ${userId}`);
 }
 
+async function createRealisticAccount(userId: string) {
+  const places: Record<Place, { id: string; name: string; goal: number }> = {
+    current: { id: crypto.randomUUID(), name: "Current account", goal: 0 },
+    savings: { id: crypto.randomUUID(), name: "Savings", goal: 4500 },
+    cash: { id: crypto.randomUUID(), name: "Cash", goal: 0 },
+  };
+  await db.insert(wallets).values(Object.values(places).map(({ id, name, goal }) => ({
+    id, userId, name, currency: "USD", isSavingAccount: goal > 0, savingAccountGoal: String(goal),
+  })));
+  const categoryIds = await createCategories(userId);
+
+  const { entries, rules } = realisticYear(DateTime.now());
+  const ruleIds = new Map(rules.map((r) => [r.key, crypto.randomUUID()]));
+  await db.insert(recurring).values(rules.map((r) => ({
+    id: ruleIds.get(r.key)!, userId, walletId: places[r.place].id, toWalletId: r.to ? places[r.to].id : undefined,
+    type: r.type, description: r.description, amount: money(r.amount), frequency: r.frequency, variable: r.variable,
+    startDate: r.startDate, nextDate: r.nextDate, occurrences: r.occurrences, autoPost: false,
+    categoryId: r.category ? categoryIds.get(r.category) : undefined, createdAt: DateTime.fromISO(r.createdOn).set({ hour: 12 }).toJSDate(),
+  })));
+
+  const rows: (typeof transactions.$inferInsert)[] = [];
+  const moves: (typeof transfers.$inferInsert)[] = [];
+  for (const e of entries) {
+    const id = crypto.randomUUID();
+    rows.push({
+      id, userId, walletId: places[e.place].id, type: e.type, amount: money(e.amount), description: e.description,
+      transaction_date: e.at.toJSDate(), categoryId: e.category ? categoryIds.get(e.category) : undefined,
+      recurringId: e.rule ? ruleIds.get(e.rule) : undefined,
+    });
+    if (e.type === "transfer") {
+      moves.push({ userId, transactionId: id, fromWalletId: places[e.place].id, toWalletId: places[e.to!].id, amountSent: money(e.amount), amountReceived: money(e.amount), exchangeRate: "1" });
+    }
+  }
+  await db.insert(transactions).values(rows);
+  await db.insert(transfers).values(moves);
+  await db.update(user).set({ payday: 28 }).where(eq(user.id, userId));
+  console.log(`Created ${rows.length} transactions and ${rules.length} recurring items over a year (opening ${Object.values(OPENING).join("/")})`);
+}
+
 async function seed() {
   const demo = await getDemoUser();
   await db.delete(wallets).where(eq(wallets.userId, demo.id));
   await db.delete(categories).where(eq(categories.createdBy, demo.id));
 
-  if (DEMO) {
+  if (REALISTIC) {
+    await createRealisticAccount(demo.id);
+  } else if (DEMO) {
     await createDemoAccount(demo.id);
   } else {
     console.log(`Creating ${WALLET_COUNT} wallets`);

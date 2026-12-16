@@ -17,7 +17,7 @@ import * as Analytics from "../services/analyticsService";
 import { getMonthlyWalletValues, getTimeZone } from "../services/digest";
 import { localTime, wallClock } from "../services/timezone";
 import { getConverter, rateInto, savedAmount } from "../services/rates";
-import { isScheduled, type Rule } from "../services/forecast";
+import { scheduledSet, type PastExpense, type Rule } from "../services/forecast";
 import { recurring } from "@/server/db/recurring";
 import { isNull } from "drizzle-orm";
 import { transactionRates } from "@/server/db/transactionRate";
@@ -414,11 +414,14 @@ statsRouter.get(
       .sort((a, b) => b.monthly - a.monthly);
 
     const months = new Map<string, { recurring: number; other: number }>();
-    for (const p of past) {
+    const movements = past.map((p): PastExpense & { converted: number } => ({
+      walletId: p.walletId, categoryId: p.categoryId, date: p.date, amount: Number(p.amount), recurring: p.recurringId !== null, converted: Number(p.converted ?? 0),
+    }));
+    const covered = scheduledSet(movements, rules);
+    for (const p of movements) {
       const month = p.date.slice(0, 7);
       const total = months.get(month) ?? { recurring: 0, other: 0 };
-      const repeats = isScheduled({ ...p, amount: Number(p.amount), recurring: p.recurringId !== null }, rules);
-      total[repeats ? "recurring" : "other"] += Number(p.converted ?? 0);
+      total[covered.has(p) ? "recurring" : "other"] += p.converted;
       months.set(month, total);
     }
 

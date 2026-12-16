@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/client/components/ui
 import { Skeleton } from "@/client/components/ui/skeleton"
 import { useFetch } from "@/client/hooks/use-api"
 import { useWalletColors } from "@/client/hooks/use-wallet-colors"
+import { OTHER, seriesColor } from "./colors"
 
 type Flows = {
   currency: string
@@ -13,7 +14,7 @@ type Flows = {
   flows: { walletId: string; type: "income" | "expense"; category: string; amount: number }[]
 }
 
-type Node = { name: string; walletId?: string; side: "in" | "wallet" | "out" }
+type Node = { name: string; walletId?: string; side: "in" | "wallet" | "out"; color?: string }
 
 const TOP = 7
 
@@ -32,6 +33,9 @@ function buildGraph(data: Flows, labels: { other: string; kept: string; fromBala
     return new Set([...totals].sort((a, b) => b[1] - a[1]).slice(0, TOP).map(([name]) => name))
   }
   const named = { income: largest("income"), expense: largest("expense") }
+  // The same colours by size as the category ring
+  const rank = new Map([...named.expense].map((name, i) => [name, seriesColor(i)]))
+  const kinds = { kept: "hsl(var(--positive))", balance: "hsl(var(--negative))", income: "hsl(var(--positive))" }
 
   const links = new Map<string, { source: number; target: number; value: number; walletId: string }>()
   const link = (source: number, target: number, value: number, walletId: string) => {
@@ -48,12 +52,12 @@ function buildGraph(data: Flows, labels: { other: string; kept: string; fromBala
     let balance = 0
     for (const flow of own) {
       const name = named[flow.type].has(flow.category) ? flow.category : labels.other
-      if (flow.type === "income") link(node(`i:${name}`, { name, side: "in" }), middle, flow.amount, wallet.id)
-      else link(middle, node(`e:${name}`, { name, side: "out" }), flow.amount, wallet.id)
+      if (flow.type === "income") link(node(`i:${name}`, { name, side: "in", color: kinds.income }), middle, flow.amount, wallet.id)
+      else link(middle, node(`e:${name}`, { name, side: "out", color: rank.get(name) ?? OTHER }), flow.amount, wallet.id)
       balance += flow.type === "income" ? flow.amount : -flow.amount
     }
-    if (balance > 0.005) link(middle, node("kept", { name: labels.kept, side: "out" }), balance, wallet.id)
-    if (balance < -0.005) link(node("balance", { name: labels.fromBalance, side: "in" }), middle, -balance, wallet.id)
+    if (balance > 0.005) link(middle, node("kept", { name: labels.kept, side: "out", color: kinds.kept }), balance, wallet.id)
+    if (balance < -0.005) link(node("balance", { name: labels.fromBalance, side: "in", color: kinds.balance }), middle, -balance, wallet.id)
   }
   return { nodes, links: [...links.values()] }
 }
@@ -108,7 +112,7 @@ export default function FlowChart({ className, from, to, walletId }: { className
                     const left = item.side === "in"
                     return (
                       <Layer>
-                        <Rectangle x={props.x} y={props.y} width={props.width} height={props.height} fill={item.walletId ? color(item.walletId) : "hsl(var(--foreground))"} />
+                        <Rectangle x={props.x} y={props.y} width={props.width} height={props.height} fill={item.walletId ? color(item.walletId) : item.color ?? "hsl(var(--foreground))"} />
                         <text x={left ? props.x - 8 : props.x + props.width + 8} y={props.y + props.height / 2} textAnchor={left ? "end" : "start"} fontSize={12} fill="hsl(var(--foreground))">
                           <tspan x={left ? props.x - 8 : props.x + props.width + 8} dy="-0.2em">{item.name}</tspan>
                           <tspan x={left ? props.x - 8 : props.x + props.width + 8} dy="1.2em" className="font-mono" fill="hsl(var(--muted-foreground))">{money(item.value)}</tspan>

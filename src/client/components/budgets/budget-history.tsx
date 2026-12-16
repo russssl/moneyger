@@ -54,7 +54,7 @@ export default function BudgetHistory({ from, to }: { from?: Date; to?: Date }) 
                   return (
                     <div key={data.months[i]} className="border-t py-1.5" title={text}>
                       <div className="flex h-full min-h-8 items-end bg-muted" role="img" aria-label={text}>
-                        <span className={cn("w-full", over ? "bg-negative" : "bg-foreground/60")} style={{ height: `${Math.min(100, (value / item.amount) * 100)}%` }} />
+                        <span className={cn("w-full", over ? "bg-negative" : "bg-positive opacity-70")} style={{ height: `${Math.min(100, (value / item.amount) * 100)}%` }} />
                       </div>
                     </div>
                   )

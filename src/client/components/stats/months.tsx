@@ -1,3 +1,4 @@
+import { SPENDING } from "./colors"
 import { Headline } from "@/client/components/layout/headline"
 import { DateTime } from "luxon"
 import { useTranslation } from "react-i18next"
@@ -40,7 +41,7 @@ export default function Months({ range, daily }: { range: Range; daily: boolean 
         aside={
           <div className="flex gap-3 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5"><i className="h-2 w-2 bg-positive" />{t("stats.page.in")}</span>
-            <span className="flex items-center gap-1.5"><i className="h-2 w-2 bg-foreground/70" />{t("stats.page.out")}</span>
+            <span className="flex items-center gap-1.5"><i className="h-2 w-2" style={{ backgroundColor: SPENDING }} />{t("stats.page.out")}</span>
           </div>
         }
       >
@@ -54,7 +55,7 @@ export default function Months({ range, daily }: { range: Range; daily: boolean 
               <li key={month.periodStart} className={cn("flex flex-1 flex-col items-center gap-1", daily ? "min-w-0" : "min-w-11")} title={label}>
                 <div className="flex h-36 w-full items-end justify-center gap-0.5 border-b" role="img" aria-label={label}>
                   <span className="w-full max-w-6 bg-positive" style={{ height: `${(month.income / largest) * 100}%` }} />
-                  <span className="w-full max-w-6 bg-foreground/70" style={{ height: `${(month.expense / largest) * 100}%` }} />
+                  <span className="w-full max-w-6" style={{ height: `${(month.expense / largest) * 100}%`, backgroundColor: SPENDING }} />
                 </div>
                 <span className="h-4 whitespace-nowrap text-xs text-muted-foreground">{!daily ? name : i % 5 === 0 ? date.day : ""}</span>
                 {!daily && <span className={cn("whitespace-nowrap font-mono text-[10px] sm:text-[11px]", net < 0 && "text-negative")}>{net > 0 ? "+" : ""}{money(net)}</span>}
