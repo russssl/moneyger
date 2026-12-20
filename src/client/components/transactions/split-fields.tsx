@@ -1,9 +1,9 @@
 import { Plus, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/client/components/ui/button"
-import { Input } from "@/client/components/ui/input"
 import { Label } from "@/client/components/ui/label"
 import CategorySelect from "./category-select"
+import AmountInput from "@/client/components/common/amount-input"
 
 export type SplitLine = { categoryId: string; amount: string }
 
@@ -41,10 +41,10 @@ export default function SplitFields({ type, total, lines, onChange, onCancel }: 
           <div className="min-w-0 flex-1">
             <CategorySelect compact transactionType={type} selectedCategory={line.categoryId} onCategoryChange={(categoryId) => set(index, { categoryId })} />
           </div>
-          <Input
-            type="number" inputMode="decimal" min="0.01" step="0.01" className="w-28 shrink-0"
+          <AmountInput
+            className="w-28 shrink-0"
             aria-label={tGeneral("amount")} value={line.amount}
-            onChange={(e) => set(index, { amount: e.target.value })}
+            onValueChange={(amount) => set(index, { amount })}
             // An empty part starts with whatever is left
             onFocus={() => { if (!line.amount && left > 0) set(index, { amount: String(left / 100) }) }}
           />

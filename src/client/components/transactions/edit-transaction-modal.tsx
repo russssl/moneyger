@@ -7,7 +7,6 @@ import { Label } from "@/client/components/ui/label";
 import DatePicker from "@/client/components/common/date-picker";
 import { useReducer, useEffect, useState } from "react";
 import { currencies, type Currency } from "@/client/hooks/currencies";
-import AddonInput from "@/client/components/common/addon-input";
 import TransactionTypeSelect from "./transaction-type-select";
 import { useTranslation } from "react-i18next";
 import { useFetch, useMutation } from "@/client/hooks/use-api";
@@ -23,6 +22,7 @@ import { type TransactionWithCategory } from "@/server/db/transaction";
 import { toast } from "sonner";
 import { LEDGER_KEYS } from "@/client/lib/ledger";
 import { formatMoney } from "@/client/lib/utils";
+import AmountInput from "@/client/components/common/amount-input"
 
 type TransactionType = "income" | "expense" | "transfer";
 
@@ -295,12 +295,12 @@ export default function EditTransactionModal({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full min-w-0">
                     <div className="min-w-0">
                       <Label>{tGeneral("amount")}</Label>
-                      <AddonInput
+                      <AmountInput
                         value={state.amount}
-                        setValue={(value) => dispatch({ type: "set", field: "amount", value })}
+                        onValueChange={(value) => dispatch({ type: "set", field: "amount", value })}
                         autoFocus={!editing}
-                        addonText={currencyData?.symbol}
-                        type="number"
+                        addon={currencyData?.symbol}
+                        currency={firstWallet?.currency}
                         placeholder={tGeneral("enter_amount")}
                       />
                     </div>

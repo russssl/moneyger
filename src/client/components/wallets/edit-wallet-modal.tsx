@@ -22,8 +22,8 @@ import LoadingButton from "@/client/components/common/loading-button";
 import { useTranslation } from "react-i18next";
 import { ErrorAlert } from "@/client/components/common/error-alert";
 import { currencies } from "@/client/hooks/currencies";
-import AddonInput from "@/client/components/common/addon-input";
 import { IconPicker, type IconName } from "@/client/components/ui/icon-picker";
+import AmountInput from "@/client/components/common/amount-input"
 
 interface EditWalletModalProps {
   open: boolean;
@@ -327,17 +327,13 @@ export default function EditWalletModal({
                 <Label htmlFor="initial-balance">
                   {t("wallet_initial_balance")}
                 </Label>
-                <Input
+                <AmountInput
                   id="initial-balance"
                   placeholder={t("wallet_initial_balance")}
-                  type="number"
-                  value={state.balance ?? ""}
-                  onChange={(e) =>
-                    dispatch({
-                      type: "SET_BALANCE",
-                      payload: parseFloat(e.target.value),
-                    })
-                  }
+                  allowNegative
+                  currency={state.currency}
+                  value={state.balance}
+                  onValueChange={(value) => dispatch({ type: "SET_BALANCE", payload: parseFloat(value) })}
                   className="w-full"
                 />
               </div>
@@ -372,17 +368,17 @@ export default function EditWalletModal({
                   <Label htmlFor="saving-account-goal">
                     {t("saving_account_goal")}
                   </Label>
-                  <AddonInput
-                    value={state.savingAccountGoal ?? ""}
-                    setValue={(value) => {
+                  <AmountInput
+                    value={state.savingAccountGoal}
+                    onValueChange={(value) => {
                       const numValue = value === "" ? null : parseFloat(value);
                       dispatch({
                         type: "SET_SAVING_ACCOUNT_GOAL",
                         payload: numValue !== null && !isNaN(numValue) ? numValue : null,
                       });
                     }}
-                    addonText={currencies(state.currency)?.symbol}
-                    type="number"
+                    addon={currencies(state.currency)?.symbol}
+                    currency={state.currency}
                     placeholder={t("saving_account_goal_placeholder")}
                     className="w-full"
                   />

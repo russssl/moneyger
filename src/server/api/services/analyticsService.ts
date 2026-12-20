@@ -639,7 +639,7 @@ export async function getBehavioralAnalytics(
 const AFTER_PAY_DAYS = 7;
 
 /**
- * Patterns counted per day rather than per purchase, over the days of the period so far:
+ * Patterns counted per day rather than per purchase, over the days of the period so far that came after the first entry:
  * days with no spending at all, a weekend day against a weekday, and the week after pay against the rest.
  * Bills paid by a recurring item are left out: they fall on fixed dates, so they say nothing about habits.
  * Payday is the chosen day of the month in months where income came then; without one, each month's biggest
@@ -654,7 +654,14 @@ async function dayPatterns(filter: Filter, payday: number | null) {
     from rows group by 1`);
   const byDay = new Map(rows.map((r) => [r.day, r]));
 
-  const first = DateTime.fromJSDate(filter.from, { zone: filter.zone }).startOf("day");
+  // Days before anything was entered aren't days without spending, so counting starts at the first entry ever
+  const [started] = await query<{ first: string | null }>(sql`
+    select to_char(min(${localTime(transactions.transaction_date, filter.zone)}), 'YYYY-MM-DD') as first from ${transactions}
+    where ${and(eq(transactions.userId, filter.userId), filter.walletId ? eq(transactions.walletId, filter.walletId) : undefined)}`);
+  if (!started?.first) return { noSpend: null, weekend: null, afterPay: null };
+  const periodStart = DateTime.fromJSDate(filter.from, { zone: filter.zone }).startOf("day");
+  const firstEntry = DateTime.fromISO(started.first, { zone: filter.zone });
+  const first = firstEntry > periodStart ? firstEntry : periodStart;
   const last = DateTime.fromJSDate(new Date(Math.min(filter.to.getTime(), Date.now())), { zone: filter.zone }).startOf("day");
   const days: { date: DateTime; spent: number }[] = [];
   for (let date = first; date <= last; date = date.plus({ days: 1 })) days.push({ date, spent: byDay.get(date.toISODate()!)?.spent ?? 0 });

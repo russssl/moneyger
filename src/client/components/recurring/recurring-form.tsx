@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { LEDGER_KEYS } from "@/client/lib/ledger"
 import DatePicker from "@/client/components/common/date-picker"
-import AddonInput from "@/client/components/common/addon-input"
 import LoadingButton from "@/client/components/common/loading-button"
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/client/components/common/modal"
 import CategorySelect from "@/client/components/transactions/category-select"
@@ -18,6 +17,7 @@ import { currencies } from "@/client/hooks/currencies"
 import { useFetch, useMutation } from "@/client/hooks/use-api"
 import { type Recurring, type RecurringItem } from "@/server/db/recurring"
 import { type Wallet } from "@/server/db/wallet"
+import AmountInput from "@/client/components/common/amount-input"
 
 export type RecurringDraft = {
   type?: Recurring["type"]
@@ -142,7 +142,7 @@ export default function RecurringForm({ open, onOpenChange, draft, item }: {
           </div>
           <div className="space-y-1.5">
             <Label>{tGeneral("amount")}</Label>
-            <AddonInput type="number" value={form.amount} setValue={(amount) => set({ amount })} addonText={symbol} />
+            <AmountInput value={form.amount} onValueChange={(amount) => set({ amount })} addon={symbol} currency={wallets?.find((w) => w.id === form.walletId)?.currency} />
           </div>
           <WalletSelect label={isTransfer ? tGeneral("from_wallet") : tGeneral("wallet")} wallets={wallets ?? []} value={form.walletId} onSelect={(walletId) => set({ walletId })} />
           {isTransfer ? (

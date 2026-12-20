@@ -7,11 +7,11 @@ import { LEDGER_KEYS } from "@/client/lib/ledger"
 import RecurringForm from "@/client/components/recurring/recurring-form"
 import { useConfirmDelete } from "@/client/components/common/confirm-delete"
 import { Button } from "@/client/components/ui/button"
-import { Input } from "@/client/components/ui/input"
 import { useFetch, useMutation } from "@/client/hooks/use-api"
 import { useWalletColors } from "@/client/hooks/use-wallet-colors"
 import { cn, formatMoney } from "@/client/lib/utils"
 import { type RecurringItem } from "@/server/db/recurring"
+import AmountInput from "@/client/components/common/amount-input"
 
 export const useRecurring = () => useFetch<RecurringItem[]>("/api/recurring", { queryKey: ["recurring"] })
 
@@ -77,7 +77,7 @@ function Row({ item, manage, onEdit }: { item: RecurringItem; manage: boolean; o
       )}
       {waiting && (
         <div className="flex w-full items-center justify-end gap-2">
-          <Input type="number" inputMode="decimal" step="0.01" min="0.01" value={amount} aria-label={tGeneral("amount")} onChange={(e) => setAmount(e.target.value)} className="h-8 w-28" />
+          <AmountInput currency={item.currency} value={amount} aria-label={tGeneral("amount")} onValueChange={setAmount} className="h-8 w-28" />
           <Button size="sm" disabled={busy || !(Number(amount) > 0)} onClick={() => run(confirm.mutateAsync({ date: item.nextDate, amount: Number(amount) }))}>{t("confirm")}</Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => run(skip.mutateAsync({ date: item.nextDate }))}>{t("skip")}</Button>
         </div>

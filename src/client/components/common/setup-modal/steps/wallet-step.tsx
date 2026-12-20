@@ -4,6 +4,7 @@ import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import CurrencySelect from "@/client/components/common/currency-select";
 import type { WalletFormState, WalletFormAction } from "../types";
+import AmountInput from "@/client/components/common/amount-input"
 
 type WalletStepProps = {
   walletState: WalletFormState;
@@ -46,16 +47,13 @@ export function WalletStep({ walletState, dispatchWallet, currency, onSubmit }: 
           <Label htmlFor="initial-balance">
             {tFinances("wallet_initial_balance")} ({tGeneral("optional")})
           </Label>
-          <Input
+          <AmountInput
             id="initial-balance"
             placeholder={t("initial_balance_placeholder")}
-            type="number"
-            step="0.01"
-            value={walletState.balance ?? ""}
-            onChange={(e) => {
-              const value = e.target.value;
-              dispatchWallet({ type: "SET_BALANCE", payload: value === "" ? null : parseFloat(value) });
-            }}
+            allowNegative
+            currency={walletState.currency || currency}
+            value={walletState.balance}
+            onValueChange={(value) => dispatchWallet({ type: "SET_BALANCE", payload: value === "" ? null : parseFloat(value) })}
           />
           <p className="text-xs text-muted-foreground">{t("initial_balance_hint")}</p>
         </div>

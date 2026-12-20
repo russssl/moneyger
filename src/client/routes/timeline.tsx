@@ -24,6 +24,7 @@ import { Skeleton } from "@/client/components/ui/skeleton"
 import WalletSelect from "@/client/components/wallets/wallet-select"
 import { useAuth } from "@/client/hooks/use-auth"
 import { cn } from "@/client/lib/utils"
+import AmountInput from "@/client/components/common/amount-input"
 
 export const Route = createFileRoute("/timeline")({
   component: TimelinePage,
@@ -137,7 +138,7 @@ function WhatIfModal({ open, onOpenChange, forecast, onAdd, already }: {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="what-if-amount">{t("amount")}</Label>
-                <Input id="what-if-amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <AmountInput id="what-if-amount" value={amount} onValueChange={setAmount} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="what-if-name">{t("label_placeholder")}</Label>

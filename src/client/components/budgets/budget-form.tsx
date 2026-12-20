@@ -5,11 +5,11 @@ import LoadingButton from "@/client/components/common/loading-button"
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/client/components/common/modal"
 import { useConfirmDelete } from "@/client/components/common/confirm-delete"
 import { Button } from "@/client/components/ui/button"
-import { Input } from "@/client/components/ui/input"
 import { Label } from "@/client/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/client/components/ui/select"
 import { useMutation } from "@/client/hooks/use-api"
 import { money, type BudgetItem, type Budgets } from "./budget-rows"
+import AmountInput from "@/client/components/common/amount-input"
 
 /** Creates a budget, or edits `editing`. */
 export default function BudgetForm({ open, onOpenChange, data, editing }: {
@@ -60,7 +60,7 @@ export default function BudgetForm({ open, onOpenChange, data, editing }: {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="budget-amount">{t("monthly_limit", { currency: data.currency })}</Label>
-            <Input id="budget-amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <AmountInput id="budget-amount" currency={data.currency} value={amount} onValueChange={setAmount} />
             {chosen?.average != null && (
               <button type="button" className="text-xs text-muted-foreground underline underline-offset-4" onClick={() => setAmount(String(Math.ceil(chosen.average!)))}>
                 {t("use_average", { amount: money(chosen.average, data.currency) })}

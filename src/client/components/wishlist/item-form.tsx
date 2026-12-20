@@ -15,6 +15,7 @@ import WalletSelect from "@/client/components/wallets/wallet-select"
 import { useMutation } from "@/client/hooks/use-api"
 import { type Forecast } from "@/client/components/timeline/types"
 import { type WishItem } from "./math"
+import AmountInput from "@/client/components/common/amount-input"
 
 type Draft = { name: string; price: string; currency: string; walletId: string; url: string; priority: number; targetDate: string }
 
@@ -51,7 +52,7 @@ export default function ItemForm({ open, onOpenChange, forecast, item }: { open:
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="wish-price">{t("wishlist.price")}</Label>
-                <Input id="wish-price" type="number" inputMode="decimal" min="0.01" step="0.01" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
+                <AmountInput id="wish-price" currency={draft.currency} value={draft.price} onValueChange={(price) => setDraft({ ...draft, price })} />
               </div>
               <div className="space-y-1.5">
                 <CurrencySelect selectedCurrency={draft.currency} setSelectedCurrency={(currency) => setDraft({ ...draft, currency: currency ?? draft.currency })} />
