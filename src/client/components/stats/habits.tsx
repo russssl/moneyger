@@ -38,12 +38,10 @@ function Fact({ label, value, note }: { label: string; value: string; note?: str
   )
 }
 
-/** When money gets spent, and the purchases that stand out. */
 export default function Habits({ range, currency }: { range: Range; currency: string }) {
   const { t } = useTranslation("finances")
   const { data: behavior } = useStats<Behavior>("analytics/behavioral", range)
   const { data: spending } = useStats<Spending>("analytics/spending", range)
-  // Monday first; the data counts from Sunday
   const week = [1, 2, 3, 4, 5, 6, 0].map((day) => ({
     label: DateTime.fromObject({ weekday: (day || 7) as 1 }).setLocale("en").toFormat("ccc"),
     value: behavior?.byWeekday[day]?.total ?? 0,

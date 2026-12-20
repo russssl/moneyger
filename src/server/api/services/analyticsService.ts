@@ -46,6 +46,13 @@ async function query<T>(statement: SQL): Promise<T[]> {
 // A UTC timestamp column as ISO text
 const iso = (column: string) => sql.raw(`to_char(${column}, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`);
 
+async function firstEntryDay(userId: string, zone: string, walletId?: string) {
+  const [row] = await query<{ first: string | null }>(sql`
+    select to_char(min(${localTime(transactions.transaction_date, zone)}), 'YYYY-MM-DD') as first from ${transactions}
+    where ${and(eq(transactions.userId, userId), walletId ? eq(transactions.walletId, walletId) : undefined)}`);
+  return row?.first ?? null;
+}
+
 // 2.1 Global Financial Snapshot
 export async function getGlobalSnapshot(
   userId: string,
@@ -71,7 +78,11 @@ export async function getGlobalSnapshot(
   }
   const netFlow = totalIncome - totalExpense;
   const savingsRate = totalIncome > 0 ? (netFlow / totalIncome) * 100 : 0;
+  const zone = await getTimeZone(userId);
+  const first = await firstEntryDay(userId, zone, walletId);
+  const startedOn = first && first > DateTime.fromJSDate(from, { zone }).toISODate()! ? first : null;
   return {
+    startedOn,
     totalNetWorth: Number(netWorth.toFixed(2)),
     totalIncome: Number(totalIncome.toFixed(2)),
     totalExpense: Number(totalExpense.toFixed(2)),
@@ -638,13 +649,6 @@ export async function getBehavioralAnalytics(
 
 const AFTER_PAY_DAYS = 7;
 
-/**
- * Patterns counted per day rather than per purchase, over the days of the period so far that came after the first entry:
- * days with no spending at all, a weekend day against a weekday, and the week after pay against the rest.
- * Bills paid by a recurring item are left out: they fall on fixed dates, so they say nothing about habits.
- * Payday is the chosen day of the month in months where income came then; without one, each month's biggest
- * income counts if it is at least half the biggest of the period, so a refund doesn't pass for pay.
- */
 async function dayPatterns(filter: Filter, payday: number | null) {
   const rows = await query<{ day: string; spent: number | null; income: number | null }>(sql`
     with ${rowsCte(filter)}
@@ -654,13 +658,10 @@ async function dayPatterns(filter: Filter, payday: number | null) {
     from rows group by 1`);
   const byDay = new Map(rows.map((r) => [r.day, r]));
 
-  // Days before anything was entered aren't days without spending, so counting starts at the first entry ever
-  const [started] = await query<{ first: string | null }>(sql`
-    select to_char(min(${localTime(transactions.transaction_date, filter.zone)}), 'YYYY-MM-DD') as first from ${transactions}
-    where ${and(eq(transactions.userId, filter.userId), filter.walletId ? eq(transactions.walletId, filter.walletId) : undefined)}`);
-  if (!started?.first) return { noSpend: null, weekend: null, afterPay: null };
+  const started = await firstEntryDay(filter.userId, filter.zone, filter.walletId);
+  if (!started) return { noSpend: null, weekend: null, afterPay: null };
   const periodStart = DateTime.fromJSDate(filter.from, { zone: filter.zone }).startOf("day");
-  const firstEntry = DateTime.fromISO(started.first, { zone: filter.zone });
+  const firstEntry = DateTime.fromISO(started, { zone: filter.zone });
   const first = firstEntry > periodStart ? firstEntry : periodStart;
   const last = DateTime.fromJSDate(new Date(Math.min(filter.to.getTime(), Date.now())), { zone: filter.zone }).startOf("day");
   const days: { date: DateTime; spent: number }[] = [];

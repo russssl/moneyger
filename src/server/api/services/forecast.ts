@@ -1,4 +1,3 @@
-// The forecast engine. Pure: no database or clock, so it can be tested on made-up histories.
 import { DateTime } from "luxon";
 import { varyingAmount, type Confirmed } from "./varying";
 
@@ -9,18 +8,15 @@ export type ForecastWallet = {
   balance: number;
   isSaving: boolean;
   goal: number;
-  /** What one unit of the wallet's currency is worth in the main one; needed for the spendable total */
   toMain?: number;
 };
 
-/** A known future movement, in the wallet's own currency. Negative is money out. */
 export type Event = {
   walletId: string;
   date: string;
   amount: number;
   label: string;
   kind: "income" | "expense" | "transfer" | "whatif";
-  /** Amounts this event has really had, signed like `amount`: each run draws one of them */
   samples?: number[];
 };
 
@@ -30,42 +26,34 @@ export type Rule = {
   categoryId: string | null;
   type: "income" | "expense" | "transfer";
   amount: number;
-  /** What the destination receives, for transfers */
   received: number;
   description: string;
   frequency: Frequency;
   startDate: string;
   occurrences: number;
   nextDate: string;
-  /** Past confirmed amounts of an item that varies, oldest first */
   history?: Confirmed[];
-  /** The day the rule was added; the replay can't know of it before then */
   createdOn?: string;
-  /** Found in the history rather than set up by the user */
   detected?: boolean;
 };
 
-/** Past money movement. Positive is money out, negative is money in. No `flow` means an expense. */
 export type PastExpense = {
   walletId: string;
   categoryId: string | null;
   date: string;
   amount: number;
   recurring: boolean;
-  /** A balance correction stands for money that moved without being entered */
   flow?: "expense" | "income" | "transferOut" | "transferIn" | "adjustment";
   description?: string | null;
-  /** The other wallet of a transfer */
   counterpart?: string | null;
 };
 
-const HISTORY_DAYS = 112; // 16 whole weeks
+const HISTORY_DAYS = 112;
 const MIN_HISTORY_DAYS = 56;
 const SIMULATIONS = 400;
 const UNITS = { weekly: "weeks", monthly: "months", yearly: "years" } as const;
 
 const day = (iso: string) => DateTime.fromISO(iso, { zone: "utc" });
-// Plain day numbers for the hot loops; calendar months still go through luxon
 const dayNumbers = new Map<string, number>();
 function dayNumber(iso: string) {
   let n = dayNumbers.get(iso);
@@ -80,7 +68,6 @@ export const enoughHistory = (historyDays: number) => historyDays >= MIN_HISTORY
 
 const planned = new WeakMap<Rule, { amount: number; samples: number[] | undefined }>();
 
-/** The amount of every occurrence of a rule, and the amounts it might turn out to be when the item varies. */
 function amountOf(rule: Rule, history = rule.history) {
   if (!history?.length) return { amount: rule.amount, samples: undefined };
   if (history === rule.history && planned.has(rule)) return planned.get(rule)!;
@@ -92,24 +79,18 @@ function amountOf(rule: Rule, history = rule.history) {
 
 const occurrence = (rule: Rule, n: number) => day(rule.startDate).plus({ [UNITS[rule.frequency]]: n }).toISODate()!;
 
-// ---------- Which past movements a rule already accounts for ----------
-
-// How far from its date a payment still counts for an occurrence
 const windowOf = (rule: Rule) => (rule.frequency === "weekly" ? 3 : 4);
 
-/** Whether a past movement looks like a payment of this rule, ignoring the date. */
 function fits(past: PastExpense, rule: Rule) {
   const flow = past.flow ?? "expense";
   const tolerance = rule.history?.length ? 0.3 : 0.06;
   const near = (amount: number) => Math.abs(amount - Math.abs(past.amount)) <= amount * tolerance;
-  // A transfer recorded without its other wallet can still be this rule's
   const unknownOr = (expected: string | null, actual: string | null | undefined) => !expected || !actual || expected === actual;
   if (flow === "transferIn") return rule.type === "transfer" && rule.toWalletId === past.walletId && unknownOr(rule.walletId, past.counterpart) && near(rule.received);
   if (flow === "transferOut") return rule.type === "transfer" && rule.walletId === past.walletId && unknownOr(rule.toWalletId, past.counterpart) && near(rule.amount);
   return rule.type === flow && rule.walletId === past.walletId && rule.categoryId === past.categoryId && near(amountOf(rule).amount);
 }
 
-/** Occurrence days of a rule in [from, to], projected back before its start too: a new rule often describes an old bill. */
 function occurrencesBetween(rule: Rule, from: string, to: string) {
   const unit = UNITS[rule.frequency];
   const dates: string[] = [];
@@ -120,10 +101,6 @@ function occurrencesBetween(rule: Rule, from: string, to: string) {
   }
 }
 
-/**
- * Past movements a rule already accounts for: linked to one, or the one payment that fits an occurrence best, near its date.
- * Each occurrence takes at most one payment, so a second purchase of the same size stays ordinary spending.
- */
 export function scheduledSet(past: PastExpense[], rules: Rule[]): Set<PastExpense> {
   const covered = new Set(past.filter((p) => p.recurring));
   if (!past.length) return covered;
@@ -132,7 +109,6 @@ export function scheduledSet(past: PastExpense[], rules: Rule[]): Set<PastExpens
   for (const rule of rules) {
     const window = windowOf(rule);
     const matching = past.filter((p) => fits(p, rule));
-    // A transfer has two sides, each matched on its own
     for (const candidates of [matching.filter((p) => p.flow !== "transferIn"), matching.filter((p) => p.flow === "transferIn")]) {
       if (!candidates.length) continue;
       for (const due of occurrencesBetween(rule, addDays(dates[0]!, -window), addDays(dates[dates.length - 1]!, window))) {
@@ -151,15 +127,12 @@ export function scheduledSet(past: PastExpense[], rules: Rule[]): Set<PastExpens
   return covered;
 }
 
-// ---------- Repeating payments nobody set up ----------
-
 const CADENCES = [
   { frequency: "monthly", min: 26, max: 35, count: 3 },
   { frequency: "weekly", min: 6, max: 8, count: 4 },
 ] as const;
 const REPEAT_TOLERANCE = 0.2;
 
-/** The longest run of payments one cadence apart, each about the size of the next, ending with the latest. */
 function chainOf(group: PastExpense[], cadence: (typeof CADENCES)[number]) {
   const chain = [group[group.length - 1]!];
   for (;;) {
@@ -176,11 +149,6 @@ function chainOf(group: PastExpense[], cadence: (typeof CADENCES)[number]) {
   }
 }
 
-/**
- * Payments that come back on a cadence without being set up as recurring: same wallet, kind and description,
- * at least three a month apart (or four a week apart), still going. Each becomes a rule the forecast schedules.
- * A group with other payments in between (groceries) is ordinary spending, not a repeat.
- */
 export function detectRepeats(past: PastExpense[], rules: Rule[], today: string): Rule[] {
   const known = past.filter((p) => p.date <= today);
   const covered = scheduledSet(known, rules);
@@ -199,7 +167,6 @@ export function detectRepeats(past: PastExpense[], rules: Rule[], today: string)
       const chain = chainOf(group, cadence);
       const last = chain[chain.length - 1]!;
       const between = group.filter((p) => p.date >= chain[0]!.date).length;
-      // A bill comes once per cycle; a stray extra payment is fine on a long run, not on a short one
       if (chain.length < cadence.count || between > chain.length + Math.floor(chain.length / 4) || daysBetween(last.date, today) > cadence.max * 1.5) continue;
 
       const amounts = chain.map((p) => Math.abs(p.amount));
@@ -230,18 +197,11 @@ export function detectRepeats(past: PastExpense[], rules: Rule[], today: string)
   return found;
 }
 
-// ---------- Future scheduled movements ----------
-
-/** What a transfer brings into its destination: the sent amount at the rule's rate, drawn the same way when it varies. */
 function arriving(rule: Rule, amount: number, samples: number[] | undefined) {
   const rate = rule.amount ? rule.received / rule.amount : 1;
   return { amount: amount * rate, samples: samples?.map((v) => v * rate) };
 }
 
-/**
- * Every occurrence of the rules after today, up to `end`. An overdue one lands tomorrow, unless a payment that fits it
- * was recorded around its date; only the latest overdue occurrence counts, older ones were evidently skipped.
- */
 export function scheduledEvents(rules: Rule[], today: string, end: string, past: PastExpense[] = []): Event[] {
   const events: Event[] = [];
   const tomorrow = addDays(today, 1);
@@ -263,7 +223,6 @@ export function scheduledEvents(rules: Rule[], today: string, end: string, past:
   return events;
 }
 
-/** Occurrences of the rules in (after, end], from each rule's first date on. */
 export function pastEvents(rules: Rule[], after: string, end: string): Event[] {
   return rules.flatMap((rule) => {
     const unit = UNITS[rule.frequency];
@@ -281,30 +240,23 @@ export function pastEvents(rules: Rule[], after: string, end: string): Event[] {
   });
 }
 
-// ---------- Unscheduled money ----------
-
-/** One wallet's side of a movement. Positive is money out. */
 export type Leg = { walletId: string; amount: number };
 
 export type Everyday = {
-  /** Usual unscheduled money as whole past weeks of daily net outflow, most recent last */
   weeks: number[][];
-  /** Rare large movements this wallet started: the chance of one on any day, and what each moved where */
   large: { perDay: number; events: Leg[][] };
 };
 
 export const NO_EVERYDAY: Everyday = { weeks: [], large: { perDay: 0, events: [] } };
 
-const LARGE_FACTOR = 4; // times the usual size
+const LARGE_FACTOR = 4;
 const MIN_SIZES = 20;
 const LARGE_DAYS = 364;
 const MIN_DAYS_FOR_LARGE = 112;
-// Each week back counts this much less, so a change of habits shows within a couple of months
 const WEEK_DECAY = 0.92;
 
 const weekWeights = (count: number) => Array.from({ length: count }, (_, i) => WEEK_DECAY ** (count - 1 - i));
 
-/** What a day of unscheduled money comes to on average for a wallet, its share of rare large movements included. */
 export function dailyExpected(everyday: Map<string, Everyday>, walletId: string) {
   const { weeks } = everyday.get(walletId) ?? NO_EVERYDAY;
   const weights = weekWeights(weeks.length);
@@ -318,13 +270,6 @@ export function dailyExpected(everyday: Map<string, Everyday>, walletId: string)
   return daily;
 }
 
-/**
- * Every wallet's unscheduled money, split in two. Usual money is whole past weeks of daily net outflow from the last
- * 16 weeks of the wallet's own history. Movements several times the usual size are rare and lumpy, so they are counted
- * over up to a year instead and drawn at the rate they happened. Both sides of a transfer between wallets stay one
- * movement. With under 16 weeks of history there is too little to tell how often, so large ones are only capped.
- * `history` is how many days each wallet has existed for; wallets with too little get nothing.
- */
 export function everydayAll(past: PastExpense[], rules: Rule[], today: string, history: Map<string, number>): Map<string, Everyday> {
   const covered = scheduledSet(past.filter((p) => p.date <= today), rules);
   type Info = { start: string; length: number; span: number; split: boolean; outLimit: number; inLimit: number; own: PastExpense[] };
@@ -364,7 +309,6 @@ export function everydayAll(past: PastExpense[], rules: Rule[], today: string, h
       const other = partner.get(e);
       if (!isLarge(e) && !(other && isLarge(other))) continue;
       apart.add(e);
-      // Recorded once, with the wallet it left
       if (other && e.flow === "transferIn") continue;
       const legs: Leg[] = [{ walletId, amount: e.amount }];
       if (other) legs.push({ walletId: other.walletId, amount: other.amount });
@@ -389,9 +333,6 @@ export function everydayAll(past: PastExpense[], rules: Rule[], today: string, h
   return result;
 }
 
-// ---------- Simulation ----------
-
-// A small seeded generator, so the same data always draws the same forecast
 const random = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -399,7 +340,6 @@ const random = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-// Seeded by the wallet, so adding or archiving another wallet barely changes this one's forecast
 const seedOf = (id: string, salt = 0) => [...id].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619), 2166136261 ^ salt);
 
 function pick(next: () => number, cumulative: number[]) {
@@ -417,10 +357,6 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 export type Point = { date: string; expected: number; low: number; high: number };
 
-/**
- * What the replay found the simulation's range missed, per horizon in days: how much money to add below and above
- * the range, and below the deepest dip along the way. Only ever widens; without evidence it adds nothing.
- */
 export type Calibration = { days: number; low: number; high: number; dip: number }[];
 
 export type WalletForecast = {
@@ -428,16 +364,13 @@ export type WalletForecast = {
   points: Point[];
   events: Event[];
   lowest: { date: string; expected: number };
-  /** Chance of the balance going below zero at some point, 0-100 */
   risk: number;
-  /** First day the balance is more likely than not below zero */
   runsOut: string | null;
   goalDate: string | null;
 };
 
 export type Simulation = {
   wallets: WalletForecast[];
-  /** Everything that isn't savings, in the main currency, from the same runs; null without a rate for every wallet */
   total: Point[] | null;
 };
 
@@ -445,11 +378,6 @@ type Lane = { wallet: ForecastWallet; own: Event[]; runs: number; days: number; 
 const valueOf = (lane: Lane, day: number, run: number) => lane.values[day * lane.runs + run]!;
 const dayOf = (lane: Lane, day: number) => lane.values.slice(day * lane.runs, (day + 1) * lane.runs).sort();
 
-/**
- * Walks the wallets forward together: known events on their dates, plus unscheduled money drawn from past weeks
- * (keeping which weekdays are expensive, recent weeks more likely) and rare large movements at their rate.
- * All wallets draw the same past week, so a transfer between two of them happens in both.
- */
 function runAll(wallets: ForecastWallet[], events: Event[], everyday: Map<string, Everyday>, today: string, days: number, runs: number): Lane[] {
   const position = new Map(wallets.map((w, k) => [w.id, k]));
   const lanes = wallets.map((wallet) => {
@@ -465,7 +393,6 @@ function runAll(wallets: ForecastWallet[], events: Event[], everyday: Map<string
     const weeks = (everyday.get(wallet.id) ?? NO_EVERYDAY).weeks;
     return { wallet, own, fixed, varying, weeks, values: new Float64Array(days * runs), cumulative: cumulativeOf(weekWeights(weeks.length)), next: random(seedOf(wallet.id)) };
   });
-  // Large movements are drawn by the wallet they left, which may not be one shown here
   const starters = [...everyday].filter(([, e]) => e.large.events.some((legs) => legs.some((l) => position.has(l.walletId))))
     .map(([id, e]) => ({ ...e.large, next: random(seedOf(id, 0x5bd1e995)) }));
   const deepest = Math.max(0, ...lanes.map((l) => l.weeks.length));
@@ -479,7 +406,6 @@ function runAll(wallets: ForecastWallet[], events: Event[], everyday: Map<string
     for (let i = 0; i < days; i++) {
       if (i % 7 === 0 && deepest) {
         const back = deepest - 1 - pick(shared, sharedCumulative);
-        // History starts the day after today's weekday, so positions line up with weekdays
         lanes.forEach((lane, k) => {
           current[k] = back < lane.weeks.length ? lane.weeks[lane.weeks.length - 1 - back] : lane.weeks.length ? lane.weeks[pick(lane.next, lane.cumulative)] : undefined;
         });
@@ -503,7 +429,6 @@ function runAll(wallets: ForecastWallet[], events: Event[], everyday: Map<string
   return lanes.map(({ wallet, own, values }) => ({ wallet, own, runs, days, values }));
 }
 
-/** The money a calibration adds at a horizon: growing from nothing over the first month, straight between the measured horizons, flat beyond. */
 function extraAt(calibration: Calibration | undefined, days: number, side: "low" | "high" | "dip") {
   if (!calibration?.length) return 0;
   const first = calibration[0]!;
@@ -516,10 +441,6 @@ function extraAt(calibration: Calibration | undefined, days: number, side: "low"
   return calibration[calibration.length - 1]![side];
 }
 
-/**
- * Widens one sorted day of runs: runs below the middle move down, more the lower they are, so the 10th percentile
- * moves by exactly `low`; the same above with `high`. The order of runs is kept.
- */
 const widen = (value: number, rank: number, runs: number, low: number, high: number) => {
   const u = rank / (runs - 1);
   return value - (u < 0.5 ? (low * (0.5 - u)) / 0.4 : 0) + (u > 0.5 ? (high * (u - 0.5)) / 0.4 : 0);
@@ -532,7 +453,6 @@ function ranksOf(values: Float64Array) {
   return ranks;
 }
 
-/** The forecast for each wallet, and for everything that isn't savings together. */
 export function simulate(
   wallets: ForecastWallet[],
   events: Event[],
@@ -554,7 +474,6 @@ export function simulate(
       const sorted = dayOf(lane, i);
       return { date, expected: round(percentile(sorted, 0.5)), low: round(percentile(sorted, 0.1) - extras[k]!.low[i]!), high: round(percentile(sorted, 0.9) + extras[k]!.high[i]!) };
     });
-    // Running out is about the deepest dip in each run, deepened by what the replay learned about dips
     const dips = new Float64Array(SIMULATIONS).fill(Infinity);
     for (let run = 0; run < SIMULATIONS; run++) {
       for (let i = 0; i < horizonDays; i++) dips[run] = Math.min(dips[run]!, valueOf(lane, i, run));
@@ -594,10 +513,6 @@ export function simulate(
   return { wallets: forecasts, total };
 }
 
-/**
- * The next payday: the chosen day of the month, else the next scheduled income that looks like pay
- * (at least half the biggest one, so small interest doesn't count), else a month from now.
- */
 export function nextPayday(today: string, payday: number | null, events: Event[]): string {
   if (payday) {
     for (let months = 0; months <= 1; months++) {
@@ -612,25 +527,16 @@ export function nextPayday(today: string, payday: number | null, events: Event[]
   return pay ?? day(today).plus({ months: 1 }).toISODate()!;
 }
 
-// ---------- Replay: what would have been predicted, against what happened ----------
-
 export const REPLAY_DAYS = 30;
-// Bumped whenever the replay's meaning changes, so cached results from older code aren't reused
 export const REPLAY_VERSION = 2;
-// Horizons the range is checked at: about one, three and six months
 const HORIZONS = [30, 91, 182];
-// A replay starts every two weeks, back about a year
 const STEP = 14;
 const STARTS = 25;
 const REPLAY_RUNS = 200;
-// Each side may miss 1 in 10, so the range holds 8 in 10
 const SIDE_TARGET = 0.9;
-// How many separate windows of evidence it takes to half-trust what they say
 const PRIOR_WINDOWS = 6;
-// A replay counts fully once the engine had a year of history behind it, as it has now
 const FULL_HISTORY = 365;
 
-/** What a past forecast said and what happened, a month later. Shown as the track record. */
 export type Checkpoint = { from: string; date: string; predicted: number; actual: number };
 export type Replay = { line: { date: string; expected: number }[]; checkpoints: Checkpoint[]; calibration: Calibration };
 
@@ -644,11 +550,6 @@ function weightedQuantile(values: { value: number; weight: number }[], q: number
   return sorted[sorted.length - 1]!.value;
 }
 
-/**
- * For each side, the money the range was short by in the replays, at the level that would have held 9 in 10,
- * pulled toward nothing when the evidence is thin: few windows, windows that overlap (they share most of their
- * days at long horizons), or windows from when the engine had little history.
- */
 function fit(samples: Sample[], days: number): Calibration[number] {
   const windows = samples.reduce((sum, s) => sum + s.weight, 0) * Math.min(1, STEP / days);
   const trust = windows / (windows + PRIOR_WINDOWS);
@@ -662,13 +563,6 @@ function fit(samples: Sample[], days: number): Calibration[number] {
   };
 }
 
-/**
- * Runs the forecast from past days, every two weeks back about a year, each time using only what was known then
- * (rules that existed, repeats visible so far, each wallet's own history). It compares the range at one, three and
- * six months, and the deepest dip, with what really happened, which gives each wallet's calibration. The forecast
- * from a month ago, and one a month for the past year, are kept as the track record.
- * `firstDays` is the first day each wallet has history; starts before a wallet had enough are skipped for it.
- */
 export function replay(
   balanceOn: (walletId: string, date: string) => number,
   rules: Rule[],
@@ -707,7 +601,6 @@ export function replay(
         const sortedDips = dips.slice().sort();
         const middle = percentile(sorted, 0.5);
         result.samples[h]!.push({ weight, low: percentile(sorted, 0.1), high: percentile(sorted, 0.9), actual, dipLow: percentile(sortedDips, 0.1), actualDip });
-        // One a month for the track record
         if (i + 1 === REPLAY_DAYS && j % 2 === 0) result.checkpoints.push({ from, date, predicted: round(middle), actual: round(actual) });
       }
       if (j === 0) {

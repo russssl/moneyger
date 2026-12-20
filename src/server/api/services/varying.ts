@@ -1,6 +1,5 @@
 export type Confirmed = { date: string; amount: number };
 
-// Each older confirmation counts this much less than the one after it
 const DECAY = 0.6;
 const WINDOW = 12;
 const MIN_ERRORS = 3;
@@ -17,10 +16,6 @@ function level(known: Confirmed[]) {
   return total / weights;
 }
 
-/**
- * What an item that varies will probably cost next (confirmations oldest first), and the amounts it might turn out to be.
- * Recent confirmations count most, so trends and step changes are followed; the range is how far each past guess was off.
- */
 export function varyingAmount(history: Confirmed[]) {
   const amount = level(history);
   const errors = history.slice(1).map((c, i) => c.amount / level(history.slice(0, i + 1)) - 1).slice(-WINDOW);

@@ -7,9 +7,8 @@ import { calendarDate, cn } from "@/client/lib/utils"
 import { formatMoney, Section, useStats, type Range } from "./section"
 
 type Time = { summaries: { periodStart: string; income: number; expense: number }[] }
-type Snapshot = { currency: string; totalIncome: number; totalExpense: number; netFlow: number; savingsRate: number }
+type Snapshot = { currency: string; totalIncome: number; totalExpense: number; netFlow: number; savingsRate: number; startedOn: string | null }
 
-/** The answer first: what was kept. Then money in and out by month, or by day within one month. */
 export default function Months({ range, daily }: { range: Range; daily: boolean }) {
   const { t } = useTranslation("finances")
   const { data: total } = useStats<Snapshot>("snapshot", range)
@@ -17,7 +16,6 @@ export default function Months({ range, daily }: { range: Range; daily: boolean 
   if (!total || !time) return <Skeleton className="h-72 w-full" />
 
   const money = (value: number) => formatMoney(value, total.currency)
-  // Days without records are missing from the data, but belong on the axis
   const byDay = new Map(time.summaries.map((s) => [s.periodStart.slice(0, 10), s]))
   const columns = !daily ? time.summaries : Array.from(
     { length: Math.floor(DateTime.fromJSDate(range.to).diff(DateTime.fromJSDate(range.from), "days").days) + 1 },
@@ -31,10 +29,16 @@ export default function Months({ range, daily }: { range: Range; daily: boolean 
 
   return (
     <div className="space-y-6">
-      <Headline label={t(behind ? "stats.page.overspent" : "stats.page.kept")} value={money(Math.abs(total.netFlow))} negative={behind}>
-        {t("stats.page.in_out", { in: money(total.totalIncome), out: money(total.totalExpense) })}
-        {total.totalIncome > 0 && !behind && ` · ${t("stats.page.of_income", { percent: Math.round(total.savingsRate) })}`}
-      </Headline>
+      {total.startedOn ? (
+        <Headline label={t("stats.page.since_start", { date: DateTime.fromISO(total.startedOn).setLocale("en").toFormat("d LLL") })} value={money(total.netFlow)}>
+          {t("stats.page.in_out", { in: money(total.totalIncome), out: money(total.totalExpense) })}
+        </Headline>
+      ) : (
+        <Headline label={t(behind ? "stats.page.overspent" : "stats.page.kept")} value={money(Math.abs(total.netFlow))} negative={behind}>
+          {t("stats.page.in_out", { in: money(total.totalIncome), out: money(total.totalExpense) })}
+          {total.totalIncome > 0 && !behind && ` · ${t("stats.page.of_income", { percent: Math.round(total.savingsRate) })}`}
+        </Headline>
+      )}
 
       <Section
         title={t(daily ? "stats.page.day_by_day" : "stats.page.month_by_month")}

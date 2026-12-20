@@ -7,7 +7,6 @@ import { formatMoney, Section, useStats, type Range } from "./section"
 
 type Categories = { total: number; top: { category: string; totalSpent: number; share: number }[] }
 
-// The ring has a colour for each of the biggest; the rest share one grey slice
 const SHOWN = 5
 
 type Slice = { label: string; amount: number; change: number | null; other?: boolean }
@@ -46,7 +45,6 @@ function Ring({ slices, total, active, onActive, children }: { slices: Slice[]; 
 }
 
 const changeText = (change: number, money: (value: number) => string) => `${change > 0 ? "▲" : "▼"} ${money(Math.abs(change))}`
-// More spending is the bad direction
 const changeColor = (change: number | null | undefined) => (!change ? "text-muted-foreground" : change > 0 ? "text-negative" : "text-positive")
 
 function Stat({ label, value, change, money, text }: { label: string; value: string; change?: number | null; money: (value: number) => string; text?: boolean }) {
@@ -59,7 +57,6 @@ function Stat({ label, value, change, money, text }: { label: string; value: str
   )
 }
 
-/** Where the money went: a few figures on the left, the share of each large category on the right. */
 export default function Categories({ range, before, currency, oneMonth }: { range: Range; before: Range; currency: string; oneMonth: boolean }) {
   const { t } = useTranslation("finances")
   const { data } = useStats<Categories>("categories", range)
@@ -71,7 +68,6 @@ export default function Categories({ range, before, currency, oneMonth }: { rang
     if (!data) return <Skeleton className="h-40 w-full" />
     if (!data.top.length || data.total <= 0) return <p className="text-sm text-muted-foreground">{t("no_data_yet")}</p>
 
-    // Only the ten biggest come back, so a category missing from a full list of ten is unknown, not zero
     const previous = new Map(past?.top.map((c) => [c.category, c.totalSpent]))
     const wasOf = (category: string) => previous.get(category) ?? (past && past.top.length < 10 ? 0 : undefined)
     const nowOf = new Map(data.top.map((c) => [c.category, c.totalSpent]))
@@ -94,12 +90,10 @@ export default function Categories({ range, before, currency, oneMonth }: { rang
     })
     const rest = data.total - slices.reduce((sum, s) => sum + s.amount, 0)
     const others = data.top.length - slices.length
-    // A single leftover category keeps its own name rather than becoming "Other"
     if (rest >= 1) slices.push({ label: t("flow.other"), amount: rest, change: null, other: true })
     const focused = active === null ? null : slices[active]
 
     return (
-      // Side by side only when the section has the whole width; in half a page the figures sit above the ring
       <div className={cn("flex flex-col gap-6", oneMonth && "md:flex-row md:items-center")}>
         <dl className={cn("grid grid-cols-2 gap-x-6 gap-y-4", oneMonth && "md:w-44 md:shrink-0 md:grid-cols-1")}>
           <Stat label={t("stats.page.spent")} value={money(data.total)} change={totalChange} money={money} />

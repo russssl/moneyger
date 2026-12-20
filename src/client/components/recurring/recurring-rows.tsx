@@ -1,4 +1,4 @@
-import { Pencil, Trash2 } from "lucide-react"
+import { Pencil, Trash2, Zap } from "lucide-react"
 import { DateTime } from "luxon"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -15,7 +15,6 @@ import AmountInput from "@/client/components/common/amount-input"
 
 export const useRecurring = () => useFetch<RecurringItem[]>("/api/recurring", { queryKey: ["recurring"] })
 
-
 function Row({ item, manage, onEdit }: { item: RecurringItem; manage: boolean; onEdit: () => void }) {
   const { t } = useTranslation("recurring")
   const { t: tGeneral } = useTranslation("general")
@@ -29,28 +28,47 @@ function Row({ item, manage, onEdit }: { item: RecurringItem; manage: boolean; o
   const busy = confirm.isPending || skip.isPending || remove.isPending || adopt.isPending
   const waiting = item.due && !item.autoPost
   const shown = item.estimate ?? Number(item.amount)
+  const next = DateTime.fromISO(item.nextDate)
+  const loose = item.flexible && !item.autoPost && !waiting
 
   const run = (action: Promise<unknown>) =>
     void action.catch((error) => toast.error(error instanceof Error ? error.message : tGeneral("error")))
 
   return (
-    <li className="relative flex flex-wrap items-center gap-x-3 gap-y-2 py-3 pl-3">
-      <span aria-hidden className="absolute inset-y-2.5 left-0 w-[3px] rounded" style={{ backgroundColor: color(item.walletId) }} />
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+      <div
+        title={next.toLocaleString(DateTime.DATE_FULL)}
+        className={cn("flex w-11 shrink-0 flex-col items-center rounded-md border py-1 leading-none", waiting && "border-amber-500/60 text-amber-600 dark:text-amber-500")}
+      >
+        <span className="font-mono text-sm font-medium">{loose && "~"}{next.day}</span>
+        <span className="mt-0.5 text-[10px] uppercase text-muted-foreground">{next.toFormat(next.year === DateTime.now().year ? "LLL" : "LLL ''yy")}</span>
+      </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{item.description}</p>
-        <p className={cn("truncate text-xs", waiting ? "font-medium text-amber-600 dark:text-amber-500" : "text-muted-foreground")}>
-          {[
-            waiting ? t(item.early ? "around" : "due") : null,
-            (item.flexible && !item.autoPost && !waiting ? `${t("around")} ` : "") + DateTime.fromISO(item.nextDate).toLocaleString({ day: "numeric", month: "short", year: "numeric" }),
-            manage ? t(item.frequency) : null,
-            item.toWalletName ? `${item.walletName} → ${item.toWalletName}` : item.walletName,
-            manage && item.autoPost ? t("automatic") : null,
-          ].filter(Boolean).join(" · ")}
+        <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {waiting && <span className="font-medium text-amber-600 dark:text-amber-500">{t(item.early ? "around" : "due")} ·</span>}
+          <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color(item.walletId) }} />
+          <span className="truncate">{item.walletName}</span>
+          {item.toWalletId && item.toWalletName && (
+            <>
+              <span aria-hidden>→</span>
+              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color(item.toWalletId) }} />
+              <span className="truncate">{item.toWalletName}</span>
+            </>
+          )}
         </p>
       </div>
-      <span className={cn("whitespace-nowrap font-mono text-sm font-medium", item.type === "transfer" && "text-muted-foreground", item.type === "income" && "text-positive")}>
-        {item.variable && "~"}{formatMoney(item.type === "expense" ? -shown : shown, item.currency)}
-      </span>
+      <div className="flex flex-col items-end">
+        <span className={cn("whitespace-nowrap font-mono text-sm font-medium", item.type === "transfer" && "text-muted-foreground", item.type === "income" && "text-positive")}>
+          {item.variable && <span className="text-muted-foreground" title={t("variable")}>≈ </span>}{formatMoney(item.type === "expense" ? -shown : shown, item.currency)}
+        </span>
+        {manage && (
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+            {item.autoPost && <Zap className="size-3" aria-label={t("automatic")}><title>{t("automatic")}</title></Zap>}
+            {t(item.frequency)}
+          </span>
+        )}
+      </div>
       {manage && (
         <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label={tGeneral("edit")} disabled={busy} onClick={onEdit}>
           <Pencil className="h-4 w-4" />
@@ -91,7 +109,6 @@ export function RecurringRows({ items, manage = false }: { items: RecurringItem[
   return (
     <>
       <ul className="divide-y divide-border/60">
-        {/* The key includes the date, so the amount field resets after each occurrence */}
         {items.map((item) => <Row key={`${item.id}-${item.nextDate}`} item={item} manage={manage} onEdit={() => setEditing(item)} />)}
       </ul>
       {manage && <RecurringForm open={!!editing} item={editing} onOpenChange={(open) => { if (!open) setEditing(undefined) }} />}

@@ -33,7 +33,6 @@ function buildGraph(data: Flows, labels: { other: string; kept: string; fromBala
     return new Set([...totals].sort((a, b) => b[1] - a[1]).slice(0, TOP).map(([name]) => name))
   }
   const named = { income: largest("income"), expense: largest("expense") }
-  // The same colours by size as the category ring
   const rank = new Map([...named.expense].map((name, i) => [name, seriesColor(i)]))
   const kinds = { kept: "hsl(var(--positive))", balance: "hsl(var(--negative))", income: "hsl(var(--positive))" }
 

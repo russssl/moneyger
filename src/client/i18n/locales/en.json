@@ -427,6 +427,7 @@
         "custom": "Custom",
         "kept": "You kept",
         "overspent": "You spent more than you earned by",
+        "since_start": "Since you started on {date}",
         "in_out": "{in} in · {out} out",
         "of_income": "{percent}% of income",
         "month_by_month": "Month by month",
