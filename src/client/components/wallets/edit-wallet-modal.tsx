@@ -3,6 +3,7 @@ import { Trash } from "lucide-react";
 import { useReducer, useState, useEffect, useMemo } from "react";
 import {
   Modal,
+  ModalBody,
   ModalContent,
   ModalHeader,
   ModalTitle,
@@ -191,7 +192,7 @@ export default function EditWalletModal({
       name: state.walletName,
       currency: state.currency,
       isSavingAccount: state.isSavingAccount,
-      savingAccountGoal: state.savingAccountGoal ?? undefined,
+      savingAccountGoal: state.savingAccountGoal ?? 0,
       iconName: state.iconName ?? undefined,
       color: state.color,
       ...(id ? {} : { balance: state.balance ?? undefined }),
@@ -219,6 +220,7 @@ export default function EditWalletModal({
               ? error.message
               : t("failed_to_create_wallet"),
         });
+        await mutation;
       }
       onSave();
       onOpenChange(false);
@@ -234,185 +236,187 @@ export default function EditWalletModal({
         <ModalHeader>
           <ModalTitle>{id ? t("edit_wallet") : t("create_wallet")}</ModalTitle>
         </ModalHeader>
-        {!isInitialized ? (
-          <form className="flex flex-col gap-4 pb-2">
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-4 w-16" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-4 w-28" />
-              <div className="flex items-center justify-between">
-                <Skeleton className="h-4 w-48" />
-                <Skeleton className="h-6 w-11 rounded" />
-              </div>
-            </div>
-            <Skeleton className="h-10 w-full sm:w-auto sm:min-w-28 sm:self-end mt-4" />
-          </form>
-        ) : (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4 pb-2">
-            <div className="flex flex-col gap-2">
-              {deleteError && (
-                <ErrorAlert
-                  error={
-                    deleteError instanceof Error
-                      ? deleteError.message
-                      : typeof deleteError === "string"
-                        ? deleteError
-                        : "Unknown error occurred"
-                  }
-                />
-              )}
-              <Label htmlFor="wallet-name">{t("wallet_name")}</Label>
-              <Input
-                id="wallet-name"
-                placeholder={t("wallet_name")}
-                value={state.walletName}
-                onChange={(e) =>
-                  dispatch({ type: "SET_WALLET_NAME", payload: e.target.value })
-                }
-                required
-                className="w-full"
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <CurrencySelect
-                selectedCurrency={state.currency}
-                setSelectedCurrency={(currency) =>
-                  dispatch({ type: "SET_CURRENCY", payload: currency ?? "" })
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label>{t("wallet_icon")}</Label>
-              <IconPicker
-                value={state.iconName}
-                onValueChange={(icon) =>
-                  dispatch({ type: "SET_ICON_NAME", payload: icon })
-                }
-                triggerPlaceholder={t("select_icon")}
-                modal={true}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>{t("wallet_color")}</Label>
-              <div className="flex flex-wrap gap-2">
-                {WALLET_COLORS.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-label={option}
-                    aria-pressed={state.color === option}
-                    onClick={() => dispatch({ type: "SET_COLOR", payload: option })}
-                    className={`h-8 w-8 ${state.color === option ? "ring-2 ring-foreground ring-offset-2 ring-offset-background" : ""}`}
-                    style={{ backgroundColor: option }}
-                  />
-                ))}
-              </div>
-            </div>
-            {!id && (
+        <ModalBody>
+          {!isInitialized ? (
+            <form className="flex flex-col gap-4 pb-2">
               <div className="flex flex-col gap-2">
-                <Label htmlFor="initial-balance">
-                  {t("wallet_initial_balance")}
-                </Label>
-                <AmountInput
-                  id="initial-balance"
-                  placeholder={t("wallet_initial_balance")}
-                  allowNegative
-                  currency={state.currency}
-                  value={state.balance}
-                  onValueChange={(value) => dispatch({ type: "SET_BALANCE", payload: parseFloat(value) })}
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-4 w-16" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-4 w-28" />
+                <div className="flex items-center justify-between">
+                  <Skeleton className="h-4 w-48" />
+                  <Skeleton className="h-6 w-11 rounded" />
+                </div>
+              </div>
+              <Skeleton className="h-10 w-full sm:w-auto sm:min-w-28 sm:self-end mt-4" />
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4 pb-2">
+              <div className="flex flex-col gap-2">
+                {deleteError && (
+                  <ErrorAlert
+                    error={
+                      deleteError instanceof Error
+                        ? deleteError.message
+                        : typeof deleteError === "string"
+                          ? deleteError
+                          : "Unknown error occurred"
+                    }
+                  />
+                )}
+                <Label htmlFor="wallet-name">{t("wallet_name")}</Label>
+                <Input
+                  id="wallet-name"
+                  placeholder={t("wallet_name")}
+                  value={state.walletName}
+                  onChange={(e) =>
+                    dispatch({ type: "SET_WALLET_NAME", payload: e.target.value })
+                  }
+                  required
                   className="w-full"
                 />
               </div>
-            )}
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="saving-account">{t("saving_account")}</Label>
-              <div className="flex items-center justify-between">
-                <span
-                  className="text-sm text-muted-foreground cursor-pointer"
-                  onClick={() =>
-                    dispatch({
-                      type: "SET_IS_SAVING_ACCOUNT",
-                      payload: !state.isSavingAccount,
-                    })
-                  }
-                >
-                  {t("saving_account_description")}
-                </span>
-                <Switch
-                  id="saving-account"
-                  checked={state.isSavingAccount}
-                  onCheckedChange={(checked) =>
-                    dispatch({
-                      type: "SET_IS_SAVING_ACCOUNT",
-                      payload: checked,
-                    })
+              <div className="flex flex-col gap-2">
+                <CurrencySelect
+                  selectedCurrency={state.currency}
+                  setSelectedCurrency={(currency) =>
+                    dispatch({ type: "SET_CURRENCY", payload: currency ?? "" })
                   }
                 />
               </div>
-              {state.isSavingAccount && (
-                <div className="flex flex-col gap-2 pt-1">
-                  <Label htmlFor="saving-account-goal">
-                    {t("saving_account_goal")}
+              <div className="flex flex-col gap-2">
+                <Label>{t("wallet_icon")}</Label>
+                <IconPicker
+                  value={state.iconName}
+                  onValueChange={(icon) =>
+                    dispatch({ type: "SET_ICON_NAME", payload: icon })
+                  }
+                  triggerPlaceholder={t("select_icon")}
+                  modal={true}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>{t("wallet_color")}</Label>
+                <div className="flex flex-wrap gap-2">
+                  {WALLET_COLORS.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-label={option}
+                      aria-pressed={state.color === option}
+                      onClick={() => dispatch({ type: "SET_COLOR", payload: option })}
+                      className={`h-8 w-8 ${state.color === option ? "ring-2 ring-foreground ring-offset-2 ring-offset-background" : ""}`}
+                      style={{ backgroundColor: option }}
+                    />
+                  ))}
+                </div>
+              </div>
+              {!id && (
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="initial-balance">
+                    {t("wallet_initial_balance")}
                   </Label>
                   <AmountInput
-                    value={state.savingAccountGoal}
-                    onValueChange={(value) => {
-                      const numValue = value === "" ? null : parseFloat(value);
-                      dispatch({
-                        type: "SET_SAVING_ACCOUNT_GOAL",
-                        payload: numValue !== null && !isNaN(numValue) ? numValue : null,
-                      });
-                    }}
-                    addon={currencies(state.currency)?.symbol}
+                    id="initial-balance"
+                    placeholder={t("wallet_initial_balance")}
+                    allowNegative
                     currency={state.currency}
-                    placeholder={t("saving_account_goal_placeholder")}
+                    value={state.balance}
+                    onValueChange={(value) => dispatch({ type: "SET_BALANCE", payload: Number.isNaN(parseFloat(value)) ? null : parseFloat(value) })}
                     className="w-full"
                   />
                 </div>
               )}
-            </div>
-
-            {id ? (
-              <div className="mt-4 flex flex-row items-center justify-between gap-3">
-                {onDelete && (
-                  <Button type="button" variant="destructive" onClick={() => handleDeleteWallet(id)} disabled={deletionIsPending}>
-                    <Trash className="h-4 w-4" />
-                  </Button>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="saving-account">{t("saving_account")}</Label>
+                <div className="flex items-center justify-between">
+                  <span
+                    className="text-sm text-muted-foreground cursor-pointer"
+                    onClick={() =>
+                      dispatch({
+                        type: "SET_IS_SAVING_ACCOUNT",
+                        payload: !state.isSavingAccount,
+                      })
+                    }
+                  >
+                    {t("saving_account_description")}
+                  </span>
+                  <Switch
+                    id="saving-account"
+                    checked={state.isSavingAccount}
+                    onCheckedChange={(checked) =>
+                      dispatch({
+                        type: "SET_IS_SAVING_ACCOUNT",
+                        payload: checked,
+                      })
+                    }
+                  />
+                </div>
+                {state.isSavingAccount && (
+                  <div className="flex flex-col gap-2 pt-1">
+                    <Label htmlFor="saving-account-goal">
+                      {t("saving_account_goal")}
+                    </Label>
+                    <AmountInput
+                      value={state.savingAccountGoal}
+                      onValueChange={(value) => {
+                        const numValue = value === "" ? null : parseFloat(value);
+                        dispatch({
+                          type: "SET_SAVING_ACCOUNT_GOAL",
+                          payload: numValue !== null && !isNaN(numValue) ? numValue : null,
+                        });
+                      }}
+                      addon={currencies(state.currency)?.symbol}
+                      currency={state.currency}
+                      placeholder={t("saving_account_goal_placeholder")}
+                      className="w-full"
+                    />
+                  </div>
                 )}
-                <Button
-                  type="submit"
-                  disabled={!canSave || updateWallet.isPending}
-                  className="ml-auto sm:min-w-28"
-                >
-                  Update
-                </Button>
               </div>
-            ) : (
-              <LoadingButton
-                type="submit"
-                loading={createWallet.isPending}
-                disabled={!canSave || createWallet.isPending}
-                className="mt-4 w-full sm:w-auto sm:min-w-28 sm:self-end"
-              >
-                Create
-              </LoadingButton>
-            )}
-          </form>
-        )}
+
+              {id ? (
+                <div className="mt-4 flex flex-row items-center justify-between gap-3">
+                  {onDelete && (
+                    <Button type="button" variant="destructive" onClick={() => handleDeleteWallet(id)} disabled={deletionIsPending}>
+                      <Trash className="h-4 w-4" />
+                    </Button>
+                  )}
+                  <Button
+                    type="submit"
+                    disabled={!canSave || updateWallet.isPending}
+                    className="ml-auto sm:min-w-28"
+                  >
+                    Update
+                  </Button>
+                </div>
+              ) : (
+                <LoadingButton
+                  type="submit"
+                  loading={createWallet.isPending}
+                  disabled={!canSave || createWallet.isPending}
+                  className="mt-4 w-full sm:w-auto sm:min-w-28 sm:self-end"
+                >
+                  Create
+                </LoadingButton>
+              )}
+            </form>
+          )}
+        </ModalBody>
       </ModalContent>
       {confirmDialog}
     </Modal>

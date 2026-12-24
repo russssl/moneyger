@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { asc, eq, inArray } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -74,7 +75,8 @@ export async function exportCsv(userId: string, mainCurrency: string): Promise<s
 
 const number = z.string().regex(/^-?\d+(\.\d+)?$/, "is not a number");
 // Money is kept to the cent, as everywhere else in the app (trailing zeros are fine)
-const money = number.refine((v) => (v.split(".")[1] ?? "").replace(/0+$/, "").length <= 2, "has more than two decimals");
+const money = number.refine((v) => (v.split(".")[1] ?? "").replace(/0+$/, "").length <= 2, "has more than two decimals")
+  .refine((v) => Math.abs(Number(v)) <= 1_000_000_000_000, "is too large");
 // Only currencies this server has rates for, or every total that includes the wallet would fail
 const currency = z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), `is not one of ${env.SUPPORTED_CURRENCIES.join(", ")}`);
 // Lengths are checked as stored, after the export's leading apostrophe is removed
@@ -146,6 +148,9 @@ function check(parts: Row[]): string {
   return (parts.reduce((sum, p) => sum + cents(p.amount), 0) / 100).toFixed(2);
 }
 
+const copyId = (userId: string, fileId: string) => createHash("sha256").update(JSON.stringify([userId, fileId])).digest("hex");
+const walletKey = (code: string, walletName: string, closed: boolean) => JSON.stringify([code, walletName, closed]);
+
 const chunks = <T>(items: T[]) => Array.from({ length: Math.ceil(items.length / 1000) }, (_, i) => items.slice(i * 1000, (i + 1) * 1000));
 
 /** Adds the file's transactions, creating wallets and categories it names. All of it, or nothing. */
@@ -158,20 +163,20 @@ export async function importCsv(user: { id: string; currency?: string | null }, 
     await lockLedger(tx, user.id);
 
     const taken = new Map<string, string>();
-    for (const ids of chunks([...byId.keys()])) {
+    for (const ids of chunks([...byId.keys()].flatMap((id) => [id, copyId(user.id, id)]))) {
       const found = await tx.select({ id: transactions.id, userId: transactions.userId }).from(transactions).where(inArray(transactions.id, ids));
       for (const row of found) taken.set(row.id, row.userId);
     }
 
     const ownWallets = await tx.select().from(wallets).where(eq(wallets.userId, user.id));
     const ownCategories = await tx.select().from(categories).where(eq(categories.createdBy, user.id));
-    const walletIds = new Map(ownWallets.map((w) => [`${w.currency} ${w.name}`, w.id]));
+    const walletIds = new Map(ownWallets.map((w) => [walletKey(w.currency, w.name, !!w.archivedAt), w.id]));
     const categoryIds = new Map(ownCategories.map((c) => [`${c.type} ${c.name}`, c.id]));
     const result = { added: 0, skipped: 0, wallets: 0, categories: 0 };
 
     const walletId = async (walletName: string, code: string, closed: string) => {
       const clean = readText(walletName).trim();
-      const key = `${code} ${clean}`;
+      const key = walletKey(code, clean, !!closed);
       let id = walletIds.get(key);
       if (!id) {
         const [created] = await tx.insert(wallets).values({ userId: user.id, name: clean, currency: code, archivedAt: closed ? new Date() : null }).returning({ id: wallets.id });
@@ -207,9 +212,10 @@ export async function importCsv(user: { id: string; currency?: string | null }, 
       const first = parts[0]!;
       const amount = check(parts);
       // Already here, so importing the same file twice changes nothing
-      if (taken.get(fileId) === user.id) { result.skipped++; continue; }
+      const copy = copyId(user.id, fileId);
+      if (taken.get(fileId) === user.id || taken.get(copy) === user.id) { result.skipped++; continue; }
       // Another account on this server has the id
-      const id = taken.has(fileId) ? crypto.randomUUID() : fileId;
+      const id = taken.has(fileId) ? copy : fileId;
 
       const source = await walletId(first.wallet, first.currency, first.wallet_closed);
       const categorised = first.type === "income" || first.type === "expense";

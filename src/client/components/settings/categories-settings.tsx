@@ -132,7 +132,7 @@ export default function CategoriesSettings() {
   const updateCategory = useMutation<{ name: string; iconName?: string }, Category>(
     () => `/api/categories/${editingCategory?.id}`,
     "PUT",
-    { invalidates: [["categories"]] }
+    { invalidates: [["categories"], ["transactions"], ["budgets"], ["stats"]] }
   );
 
   const deleteCategory = useMutation<{ id: string }, void>(

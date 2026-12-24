@@ -1,26 +1,16 @@
 import { env } from "@/env"
+import { semver } from "@/semver"
 
 const REPO = "russssl/moneyger"
 const REFRESH = 5 * 60 * 1000
 
 type Latest = { version: string; url: string } | null
 
-const semver = (v: string) => /^v?\d+\.\d+\.\d+$/.test(v) ? v.replace(/^v/, "").split(".").map(Number) : null
-
 /** "0.1.2" for a release, the short commit for a manual build, "dev" when not built from the image. */
 export const currentVersion = (): string => {
   const raw = env.APP_VERSION?.trim()
   if (!raw) return "dev"
   return /^[0-9a-f]{40}$/.test(raw) ? raw.slice(0, 7) : raw.replace(/^v/, "")
-}
-
-/** True when `latest` is a higher x.y.z than `current`. Anything that isn't a plain release number never counts. */
-export function isNewer(latest: string, current: string) {
-  const a = semver(latest)
-  const b = semver(current)
-  if (!a || !b) return false
-  for (let i = 0; i < 3; i++) if (a[i]! !== b[i]!) return a[i]! > b[i]!
-  return false
 }
 
 let latest: Latest = null

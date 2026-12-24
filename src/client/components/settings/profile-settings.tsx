@@ -5,6 +5,7 @@ import { Input } from "@/client/components/ui/input";
 import LoadingButton from "@/client/components/common/loading-button";
 import { LanguageSelect } from "@/client/components/common/language-select";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { changeEmail, updateUser } from "@/client/hooks/use-session";
 import { useFetch, useMutation } from "@/client/hooks/use-api";
@@ -18,6 +19,7 @@ import { CalendarDays, X } from "lucide-react";
 export default function ProfileSettings({...props}) {
   const {data: userSettings, isLoading, error} = useFetch<User>("/api/user/me", { queryKey: ["user", "me"] });
   const { session } = props;
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState(userSettings?.email ?? "");
   const [name, setName] = useState(userSettings?.name ?? "");
   const [payday, setPayday] = useState<string>(userSettings?.payday?.toString() ?? "not_set");
@@ -40,7 +42,7 @@ export default function ProfileSettings({...props}) {
       setPayday(userSettings?.payday?.toString() ?? "not_set");
     }
   }, [userSettings]);
-  const { mutateAsync: saveUserSettingsMutation, isPending} = useMutation<{ payday?: number | null }, { message: string }>("/api/user", "POST", { invalidates: [["user", "me"]] });
+  const { mutateAsync: saveUserSettingsMutation, isPending} = useMutation<{ payday?: number | null }, { message: string }>("/api/user", "POST", { invalidates: [["user", "me"], ["forecast"]] });
   if (!session) {
     return null;
   }
@@ -55,6 +57,7 @@ export default function ProfileSettings({...props}) {
         await updateUser({
           name,
         });
+        await Promise.all([["user", "me"], ["session"]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
       }
       if (email.toLowerCase() !== userSettings.email.toLowerCase()) {
         const { error: emailError } = await changeEmail({ newEmail: email, callbackURL: "/settings" });

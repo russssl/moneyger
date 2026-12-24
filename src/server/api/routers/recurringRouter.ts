@@ -10,7 +10,7 @@ import { recurring } from "@/server/db/recurring";
 import { wallets } from "@/server/db/wallet";
 import { authenticated, type AuthVariables, getUserData } from "../authenticate";
 import { getTimeZone, lockLedger } from "../services/digest";
-import { confirmedAmounts, FLEXIBLE_DAYS, handleOccurrence, postDue, today } from "../services/recurring";
+import { confirmedAmounts, FLEXIBLE_DAYS, handleOccurrence, occurrenceDate, postDue, today } from "../services/recurring";
 import { varyingAmount } from "../services/varying";
 
 const recurringRouter = new Hono<AuthVariables>();
@@ -108,16 +108,26 @@ const values = (input: Fields) => ({
   categoryId: input.type === "transfer" ? null : input.categoryId,
 });
 
+type Schedule = { startDate: string; occurrences: number; nextDate: string };
+
+function skipPast(schedule: Schedule, frequency: Fields["frequency"], now: string): Schedule {
+  let { occurrences, nextDate } = schedule;
+  while (nextDate < now) nextDate = occurrenceDate(schedule.startDate, frequency, ++occurrences);
+  return { startDate: schedule.startDate, occurrences, nextDate };
+}
+
+const fromToday = (startDate: string, frequency: Fields["frequency"], now: string) => skipPast({ startDate, occurrences: 0, nextDate: startDate }, frequency, now);
+
 recurringRouter.post("/", authenticated, zValidator("json", fields.extend({ startDate: day })), async (c) => {
   const { user } = await getUserData(c);
   const input = c.req.valid("json");
   await check(user.id, input, input.startDate);
 
+  const now = today(await getTimeZone(user.id));
   const [rule] = await db.insert(recurring).values({
     ...values(input),
     userId: user.id,
-    startDate: input.startDate,
-    nextDate: input.startDate,
+    ...(input.autoPost ? fromToday(input.startDate, input.frequency, now) : { startDate: input.startDate, nextDate: input.startDate }),
   }).returning();
 
   await postDue(user.id);
@@ -136,8 +146,10 @@ recurringRouter.put("/:id", authenticated, zValidator("json", fields.extend({ ne
     if (!rule) return null;
     // A new date or frequency starts the schedule over from that date
     const moved = input.nextDate !== rule.nextDate || input.frequency !== rule.frequency;
+    const schedule = moved ? { startDate: input.nextDate, occurrences: 0, nextDate: input.nextDate } : { startDate: rule.startDate, occurrences: rule.occurrences, nextDate: rule.nextDate };
+    const now = today(await getTimeZone(user.id, tx));
     const [row] = await tx.update(recurring)
-      .set({ ...values(input), ...(moved ? { startDate: input.nextDate, occurrences: 0, nextDate: input.nextDate } : {}) })
+      .set({ ...values(input), ...(input.autoPost && (moved || !rule.autoPost) ? skipPast(schedule, input.frequency, now) : moved ? schedule : {}) })
       .where(eq(recurring.id, rule.id))
       .returning();
     return row;

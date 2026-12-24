@@ -84,6 +84,8 @@
     "something_went_wrong": "Something went wrong",
     "update_available": "Update available: v{version}",
     "edit": "Edit",
+    "whats_new": "What's new",
+    "version": "Version",
     "new_version": "A new version is available",
     "reload": "Reload"
   },
@@ -469,6 +471,9 @@
     "to_go": "to go",
     "no_goal": "No goal set",
     "edit_transaction": "Edit transaction",
+    "pays_recurring": "Pays a recurring item",
+    "pays_recurring_none": "None",
+    "pays_recurring_hint": "The one due {date} will count as paid.",
     "split_categories": "Split between categories",
     "categories_split": "Categories",
     "one_category": "Use one category",

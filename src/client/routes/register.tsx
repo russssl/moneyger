@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import RegisterForm from "@/client/components/auth/register-form"
 import { PublicLayout } from "@/client/components/public-layout"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/client/components/ui/card"
+import { useFetch } from "@/client/hooks/use-api"
 import { useAuth } from "@/client/hooks/use-auth"
 
 export const Route = createFileRoute("/register")({
@@ -12,9 +13,11 @@ export const Route = createFileRoute("/register")({
 function RegisterPage() {
   const { data: session, isLoading: isPending } = useAuth()
   const { t } = useTranslation("register_login")
+  const { data: config, isLoading: isConfigLoading } = useFetch<{ signUpDisabled: boolean }>("/api/auth-config", { queryKey: ["auth-config"] })
 
-  if (isPending) return null
+  if (isPending || isConfigLoading) return null
   if (session) return <Navigate to="/transactions" />
+  if (config?.signUpDisabled) return <Navigate to="/login" />
 
   return (
     <PublicLayout>

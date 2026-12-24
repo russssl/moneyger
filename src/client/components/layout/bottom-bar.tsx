@@ -8,7 +8,8 @@ import {
   DropdownMenuTrigger,
 } from "@/client/components/ui/dropdown-menu"
 import { BottomBarActionButton } from "./bottom-bar-action-button"
-import { useVersion, VersionLabel } from "./version-label"
+import { VersionLabel } from "./version-label"
+import { useVersion } from "@/client/hooks/use-version"
 
 // The current page is marked by a rule along the top edge
 const itemStyle = "flex h-full flex-col items-center justify-center gap-1 border-t-2 border-transparent text-[11px] text-muted-foreground"
@@ -66,7 +67,7 @@ export function BottomBar({ updateList }: { updateList: () => void }) {
                   </Link>
                 </DropdownMenuItem>
               ))}
-              <VersionLabel className="px-2 pb-1.5 pt-2" />
+              <VersionLabel />
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

@@ -123,6 +123,7 @@ app.get("/api/oidc-config", (c) => c.json(getOidcConfig()))
 app.get("/api/auth-config", (c) => {
   return c.json({
     requiresEmailConfirmation: env.REQUIRES_EMAIL_CONFIRMATION,
+    signUpDisabled: env.DISABLE_SIGNUP,
   })
 })
 

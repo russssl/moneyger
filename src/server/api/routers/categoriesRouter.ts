@@ -9,6 +9,7 @@ import { categories } from "@/server/db/category";
 import { transactions } from "@/server/db/transaction";
 import { recurring } from "@/server/db/recurring";
 import db from "@/server/db";
+import { lockLedger } from "../services/digest";
 import { DEFAULT_CATEGORIES } from "@/server/defaultCategories";
 
 const categoriesRouter = new Hono<AuthVariables>();
@@ -37,9 +38,9 @@ categoriesRouter.get("/", authenticated, zValidator("query", z.object({
 
 // Create category
 categoriesRouter.post("/", authenticated, zValidator("json", z.object({
-  name: z.string().min(1).transform((v) => v.trim()).pipe(z.string().min(1)),
+  name: z.string().trim().min(1).max(255),
   type: z.enum(["income", "expense"]),
-  iconName: z.string().optional(),
+  iconName: z.string().max(255).optional(),
 })), async (c) => {
   const { user } = await getUserData(c);
   const { name, type, iconName } = c.req.valid("json");
@@ -57,9 +58,9 @@ categoriesRouter.post("/", authenticated, zValidator("json", z.object({
 // Batch create categories
 categoriesRouter.post("/batch", authenticated, zValidator("json", z.object({
   categories: z.array(z.object({
-    name: z.string().min(1).transform((v) => v.trim()).pipe(z.string().min(1)),
+    name: z.string().trim().min(1).max(255),
     type: z.enum(["income", "expense"]),
-    iconName: z.string().optional(),
+    iconName: z.string().max(255).optional(),
   })).min(1).max(50),
 })), async (c) => {
   const { user } = await getUserData(c);
@@ -79,8 +80,8 @@ categoriesRouter.post("/batch", authenticated, zValidator("json", z.object({
 
 // Update category
 categoriesRouter.put("/:id", authenticated, zValidator("json", z.object({
-  name: z.string().min(1).transform((v) => v.trim()).pipe(z.string().min(1)),
-  iconName: z.string().optional(),
+  name: z.string().trim().min(1).max(255),
+  iconName: z.string().max(255).optional(),
 })), async (c) => {
   const { user } = await getUserData(c);
   const id = c.req.param("id");
@@ -103,33 +104,36 @@ categoriesRouter.delete("/:id", authenticated, async (c) => {
   const { user } = await getUserData(c);
   const id = c.req.param("id");
 
-  // Check if category is used in transactions
-  const categoryInUse = await db.query.transactions.findFirst({
-    where: and(eq(transactions.categoryId, id), eq(transactions.userId, user.id)),
+  return db.transaction(async (tx) => {
+    await lockLedger(tx, user.id);
+    // Check if category is used in transactions
+    const categoryInUse = await tx.query.transactions.findFirst({
+      where: and(eq(transactions.categoryId, id), eq(transactions.userId, user.id)),
+    });
+
+    const inSplit = await tx.query.transactionSplits.findFirst({ where: eq(transactionSplits.categoryId, id) });
+
+    if (categoryInUse || inSplit) {
+      return c.json({ message: "This category has transactions, so it can't be deleted." }, 400);
+    }
+
+    const repeating = await tx.query.recurring.findFirst({
+      where: and(eq(recurring.categoryId, id), eq(recurring.userId, user.id)),
+    });
+    if (repeating) {
+      return c.json({ message: "A recurring item uses this category. Remove it first." }, 400);
+    }
+
+    const [deletedCategory] = await tx.delete(categories)
+      .where(and(eq(categories.id, id), eq(categories.createdBy, user.id)))
+      .returning();
+
+    if (!deletedCategory) {
+      return c.json({ error: "Category not found" }, 404);
+    }
+
+    return c.json(deletedCategory);
   });
-
-  const inSplit = await db.query.transactionSplits.findFirst({ where: eq(transactionSplits.categoryId, id) });
-
-  if (categoryInUse || inSplit) {
-    return c.json({ message: "This category has transactions, so it can't be deleted." }, 400);
-  }
-
-  const repeating = await db.query.recurring.findFirst({
-    where: and(eq(recurring.categoryId, id), eq(recurring.userId, user.id)),
-  });
-  if (repeating) {
-    return c.json({ message: "A recurring item uses this category. Remove it first." }, 400);
-  }
-
-  const [deletedCategory] = await db.delete(categories)
-    .where(and(eq(categories.id, id), eq(categories.createdBy, user.id)))
-    .returning();
-
-  if (!deletedCategory) {
-    return c.json({ error: "Category not found" }, 404);
-  }
-
-  return c.json(deletedCategory);
 });
 
 export default categoriesRouter;

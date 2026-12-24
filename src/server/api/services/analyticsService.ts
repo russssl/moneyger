@@ -11,7 +11,7 @@ import { localTime } from "./timezone";
 import {
   getIncomeExpenseSeriesFromDigest,
   getBalanceAtDateFromDigest,
-  getWalletBalances,
+  getBalancesToday,
   getTimeZone,
   dayOf,
   type Period,
@@ -99,7 +99,7 @@ export async function getWalletOverview(userId: string, mainCurrency: string) {
     where: and(eq(wallets.userId, userId), isNull(wallets.archivedAt)),
     orderBy: (w, { asc }) => [asc(w.name)],
   });
-  const balances = await getWalletBalances(userId);
+  const balances = await getBalancesToday(userId);
   const convert = await getConverter(mainCurrency);
   let total = 0;
   const withConverted = await Promise.all(

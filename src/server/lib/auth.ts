@@ -31,6 +31,7 @@ if (env.OIDC_DISCOVERY_URL && env.OIDC_CLIENT_ID && env.OIDC_CLIENT_SECRET) {
       discoveryUrl: env.OIDC_DISCOVERY_URL,
       scopes: env.OIDC_SCOPES ? env.OIDC_SCOPES.split(",").map((s) => s.trim()) : ["openid", "email", "profile"],
       pkce: true,
+      disableSignUp: env.DISABLE_SIGNUP,
     })
   }
 }
@@ -39,6 +40,7 @@ if (!isDev && !isHttpsUrl(primaryOrigin())) {
 }
 
 const requiresEmailConfirmation = env.REQUIRES_EMAIL_CONFIRMATION
+const verificationExpiresIn = env.EMAIL_VERIFICATION_EXPIRES_IN ?? 3600
 
 // Auth routes that set a password, and the body field holding it
 const PASSWORD_FIELDS: Record<string, string> = {
@@ -132,18 +134,21 @@ export const auth = betterAuth({
       await sendVerificationEmail(
         user.email,
         user.name ?? user.email.split("@")[0],
-        url
+        url,
+        verificationExpiresIn
       );
     },
     sendOnSignUp: requiresEmailConfirmation,
     sendOnSignIn: requiresEmailConfirmation,
     autoSignInAfterVerification: true,
-    expiresIn: env.EMAIL_VERIFICATION_EXPIRES_IN ?? 3600,
+    expiresIn: verificationExpiresIn,
   },
   emailAndPassword: {
     enabled: true,
+    disableSignUp: env.DISABLE_SIGNUP,
     requireEmailVerification: requiresEmailConfirmation,
     revokeSessionsOnPasswordReset: true,
+    resetPasswordTokenExpiresIn: 30 * 60,
     sendResetPassword: async ({user, url}) => {
       await sendResetPasswordEmail(
         user.email, 
@@ -167,12 +172,14 @@ export const auth = betterAuth({
       github: {
         clientId: env.GITHUB_CLIENT_ID,
         clientSecret: env.GITHUB_CLIENT_SECRET,
+        disableSignUp: env.DISABLE_SIGNUP,
       },
     } : {}),
     ...(env?.GOOGLE_CLIENT_ID && env?.GOOGLE_CLIENT_SECRET ? {
       google: { 
         clientId: env.GOOGLE_CLIENT_ID, 
         clientSecret: env.GOOGLE_CLIENT_SECRET, 
+        disableSignUp: env.DISABLE_SIGNUP,
       },
     } : {}),
   },

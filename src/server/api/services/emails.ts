@@ -103,12 +103,13 @@ export async function sendResetPasswordEmail(
 export async function sendVerificationEmail(
   email: string,
   firstName: string,
-  url: string
+  url: string,
+  expiresIn: number
 ) {
   return sendEmail({
     to: email,
     subject: "Verify Your Email — Moneyger",
-    html: verificationEmail(firstName, url),
+    html: verificationEmail(firstName, url, expiresIn),
   });
 }
 

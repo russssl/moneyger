@@ -16,7 +16,8 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/client/components/ui/sidebar"
-import { useVersion, VersionLabel } from "@/client/components/layout/version-label"
+import { VersionLabel } from "@/client/components/layout/version-label"
+import { useVersion } from "@/client/hooks/use-version"
 import { LoadingSpinner } from "@/client/components/ui/loading"
 import { useTranslation } from "react-i18next"
 import { type Session, signOut } from "@/client/hooks/use-session";
@@ -29,6 +30,7 @@ function CurrentThemeIcon() {
   )
 }
 import { useNavigate } from "@tanstack/react-router"
+import { useQueryClient } from "@tanstack/react-query"
 
 function useSetTheme() {
   // "system" is not "light", so go by what is actually showing
@@ -47,6 +49,7 @@ export function NavUser({
   const { isMobile } = useSidebar()
   const { data: version } = useVersion()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { t } = useTranslation("navbar")
   return (
     <SidebarMenu>
@@ -113,6 +116,7 @@ export function NavUser({
             <DropdownMenuItem onClick={() => void signOut({
               fetchOptions: {
                 onSuccess: () => {
+                  queryClient.clear()
                   void navigate({ to: "/login", replace: true })
                 }
               }
@@ -121,7 +125,7 @@ export function NavUser({
               {t("logout")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <VersionLabel className="px-2 py-1.5" />
+            <VersionLabel />
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

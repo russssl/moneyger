@@ -10,7 +10,8 @@ const pool = new Pool({
   database: env.POSTGRES_DB,
   host: env.POSTGRES_HOST,
   port: Number(env.POSTGRES_PORT) || 5432,
-  ssl: false,
+  ssl: process.env.POSTGRES_SSL === "true" ? { rejectUnauthorized: false } : false,
+  connectionTimeoutMillis: 10_000,
 });
 const db = drizzle({ client: pool, schema });
 export default db;

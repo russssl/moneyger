@@ -13,13 +13,15 @@ import { transfers } from "@/server/db/transfer";
 import { transactionSplits } from "@/server/db/transactionSplit";
 import { convertExact } from "../services/rates";
 import { createTransaction, overdraftOf } from "../services/createTransaction";
+import { claimOccurrence } from "../services/recurring";
 import { saveSplits } from "../services/splits";
 import { HTTPException } from "hono/http-exception";
 import { getTimeZone, incrementDigest, incrementDigestForTransfer, lockLedger } from "../services/digest";
 
 const transactionsRouter = new Hono<AuthVariables>();
 
-const amountSchema = z.number().positive("Amount must be positive").finite().multipleOf(0.01, "Use at most two decimals");
+const amountSchema = z.number().positive("Amount must be positive").finite().multipleOf(0.01, "Use at most two decimals").max(1_000_000_000);
+const dateSchema = z.string().min(1).pipe(z.coerce.date());
 const splitsSchema = z.array(z.object({ categoryId: z.string(), amount: amountSchema })).max(20);
 
 /** History of an archived wallet is read-only, otherwise it would no longer close at zero. */
@@ -55,8 +57,8 @@ transactionsRouter.get("/", authenticated, zValidator("query", z.object({
   transaction_date: z.string().date().optional(),
   description: z.string().optional(),
   type: z.enum(["income", "expense", "transfer"]).optional(),
-  limit: z.coerce.number().min(1).max(500).optional(),
-  offset: z.coerce.number().min(0).optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
 })), async (c) => {
   const { user } = await getUserData(c);
   const { walletId, transaction_date, description, type: typeFilter, limit, offset } = c.req.valid("query");
@@ -160,11 +162,12 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
   walletId: z.string(),
   toWalletId: z.string().optional(),
   amount: amountSchema,
-  transaction_date: z.coerce.date().refine((d) => !isNaN(d.getTime()), { message: "Invalid date" }),
+  transaction_date: dateSchema,
   description: z.string().max(255),
   categoryId: z.string().optional(),
   splits: splitsSchema.optional(),
   type: z.enum(["income", "expense", "transfer"]),
+  recurring: z.object({ id: z.string(), date: z.string().date() }).optional(),
   confirmOverdraft: z.boolean().optional(),
 }).superRefine((data, ctx) => {
   if (data.type === "transfer" && !data.toWalletId) {
@@ -181,15 +184,16 @@ transactionsRouter.post("/", authenticated, zValidator("json", z.object({
   }
 })), async (c) => {
   const { user } = await getUserData(c);
-  const { walletId, toWalletId, amount, transaction_date, description, categoryId, splits, type, confirmOverdraft } = c.req.valid("json");
+  const { walletId, toWalletId, amount, transaction_date, description, categoryId, splits, type, recurring, confirmOverdraft } = c.req.valid("json");
 
-  const input = { walletId, toWalletId, amount: String(amount), transaction_date, description, categoryId, splits, type };
+  const input = { walletId, toWalletId, amount: String(amount), transaction_date, description, categoryId, splits, type, recurringId: recurring?.id };
   const result = await db.transaction(async (tx) => {
     await lockLedger(tx, user.id);
     if (type !== "income" && !confirmOverdraft) {
-      const overdraft = await overdraftOf(user.id, walletId, input.amount, transaction_date);
+      const overdraft = await overdraftOf(tx, user.id, walletId, input.amount, transaction_date);
       if (overdraft) return { overdraft };
     }
+    if (recurring) await claimOccurrence(tx, user.id, recurring, type);
     return { transaction: await createTransaction(tx, user, input) };
   });
   if ("overdraft" in result) {
@@ -203,7 +207,7 @@ transactionsRouter.post("/:id", authenticated, zValidator("param", z.object({
   id: z.string(),
 })), zValidator("json", z.object({
   amount: amountSchema,
-  transaction_date: z.coerce.date().refine((d) => !isNaN(d.getTime()), { message: "Invalid date" }),
+  transaction_date: dateSchema,
   description: z.string().max(255),
   categoryId: z.string().optional(),
   splits: splitsSchema.optional(),

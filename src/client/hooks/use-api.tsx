@@ -99,16 +99,13 @@ export function useFetch<T>(
 ) {
   const { data, isLoading, error, refetch } = useQuery<T | null>({
     queryKey: options?.queryKey ?? [url, options?.query],
-    queryFn: async () => {
-      if (!url) {
-        return null;
-      }
+    queryFn: url ? async () => {
       const response = await fetchWithToken(url, { query: options?.query })
       if (!response.ok) {
         throw await buildApiError(response)
       }
       return response.json() as Promise<T | null>
-    },
+    } : undefined,
     enabled: (!!url && options?.enabled !== false),
     staleTime: options?.staleTime ?? 30_000,
     gcTime: options?.gcTime ?? 5 * 60_000,

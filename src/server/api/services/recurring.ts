@@ -1,8 +1,11 @@
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { HTTPException } from "hono/http-exception";
 import { DateTime } from "luxon";
 import db from "@/server/db";
 import { recurring, type Recurring } from "@/server/db/recurring";
 import { transactions } from "@/server/db/transaction";
+import { wallets } from "@/server/db/wallet";
 import { user as users } from "@/server/db/user";
 import { createTransaction } from "./createTransaction";
 import { lockLedger } from "./digest";
@@ -22,10 +25,16 @@ export const today = (zone: string) => DateTime.now().setZone(zone).toISODate()!
 export async function confirmedAmounts(userId: string, ruleIds: string[]) {
   const found = new Map<string, Confirmed[]>();
   if (!ruleIds.length) return found;
+  const paidFrom = alias(wallets, "paid_from");
+  const usual = alias(wallets, "usual_wallet");
   const rows = await db
     .select({ id: transactions.recurringId, amount: transactions.amount, at: transactions.transaction_date })
     .from(transactions)
+    .innerJoin(recurring, eq(recurring.id, transactions.recurringId))
+    .innerJoin(paidFrom, eq(paidFrom.id, transactions.walletId))
+    .innerJoin(usual, eq(usual.id, recurring.walletId))
     .where(and(
+      eq(paidFrom.currency, usual.currency),
       eq(transactions.userId, userId),
       inArray(transactions.recurringId, ruleIds),
       gte(transactions.transaction_date, DateTime.now().minus({ years: 2 }).toJSDate()),
@@ -45,6 +54,14 @@ async function advance(tx: Tx, rule: Recurring) {
   const next = { occurrences, nextDate: occurrenceDate(rule.startDate, rule.frequency, occurrences) };
   await tx.update(recurring).set(next).where(eq(recurring.id, rule.id));
   return { ...rule, ...next };
+}
+
+export async function claimOccurrence(tx: Tx, userId: string, claim: { id: string; date: string }, type: Recurring["type"]) {
+  const [rule] = await tx.select().from(recurring).where(and(eq(recurring.id, claim.id), eq(recurring.userId, userId)));
+  if (!rule) throw new HTTPException(404, { message: "We couldn't find that recurring item." });
+  if (rule.type !== type) throw new HTTPException(400, { message: "That recurring item is of another type." });
+  if (rule.nextDate !== claim.date) throw new HTTPException(409, { message: "That recurring payment was already handled." });
+  await advance(tx, rule);
 }
 
 async function post(tx: Tx, owner: Owner, rule: Recurring, amount = rule.amount) {
@@ -95,7 +112,7 @@ export async function postDue(userId: string) {
       await db.transaction(async (tx) => {
         await lockLedger(tx, userId);
         let [rule] = await tx.select().from(recurring).where(eq(recurring.id, id));
-        for (let i = 0; rule && rule.nextDate <= now && i < MAX_CATCH_UP; i++) {
+        for (let i = 0; rule?.autoPost && rule.nextDate <= now && i < MAX_CATCH_UP; i++) {
           await post(tx, owner, rule);
           rule = await advance(tx, rule);
         }

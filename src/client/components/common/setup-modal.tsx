@@ -187,11 +187,6 @@ function SetupModalContent({ useStepper }: { useStepper: any }) {
         setTheme(selectedTheme as Theme);
       }
 
-      // Create wallet if wallet name is provided
-      if (walletState.walletName.trim() && (walletState.currency || currency)) {
-        await createWallet();
-      }
-
       // Save pending default categories (resolve key -> name via i18n)
       if (pendingDefaultCategories.length > 0) {
         await createCategoriesMutation.mutateAsync({
@@ -199,6 +194,11 @@ function SetupModalContent({ useStepper }: { useStepper: any }) {
         });
         setPendingDefaultCategories([]);
         await refetchCategories();
+      }
+
+      // Create wallet if wallet name is provided
+      if (walletState.walletName.trim() && (walletState.currency || currency)) {
+        await createWallet();
       }
 
       await Promise.all([refetchUserData(), refetchWallets()]);
@@ -217,7 +217,7 @@ function SetupModalContent({ useStepper }: { useStepper: any }) {
 
   // Sync fetched default templates into pending when on categories step (show, don't save yet)
   useEffect(() => {
-    if (stepper.current.id !== "categories" || !defaultsData || pendingDefaultCategories.length > 0) return;
+    if (!shouldFetchDefaults || !defaultsData || pendingDefaultCategories.length > 0) return;
     const all = [...(defaultsData.income ?? []), ...(defaultsData.expense ?? [])];
     setPendingDefaultCategories(all.map((c, i) => ({ ...c, id: `pending-${i}-${Date.now()}` })));
   }, [stepper.current.id, defaultsData, pendingDefaultCategories.length, stepper]);

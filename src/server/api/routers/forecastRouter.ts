@@ -14,7 +14,7 @@ import { user as users } from "@/server/db/user";
 import { wishlist } from "@/server/db/wishlist";
 import { wallets } from "@/server/db/wallet";
 import { authenticated, type AuthVariables, getUserData } from "../authenticate";
-import { getTimeZone, getWalletBalances } from "../services/digest";
+import { getBalancesToday, getTimeZone } from "../services/digest";
 import { dailyExpected, detectRepeats, enoughHistory, everydayAll, nextPayday, replay, REPLAY_VERSION, scheduledEvents, simulate, type Event, type PastExpense, type Replay, type Rule } from "../services/forecast";
 import { getConverter } from "../services/rates";
 import { confirmedAmounts } from "../services/recurring";
@@ -68,9 +68,9 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
   const horizon = Math.round(DateTime.fromISO(end).diff(DateTime.fromISO(today), "days").days);
 
   const localDay = sql<string>`to_char(${localTime(transactions.transaction_date, zone)}, 'YYYY-MM-DD')`;
-  const [owned, balances, rules, past, starts, digests, [profile], convert, priced] = await Promise.all([
+  const [owned, balances, rules, entries, starts, digests, [profile], convert, priced] = await Promise.all([
     db.select().from(wallets).where(and(eq(wallets.userId, user.id), isNull(wallets.archivedAt))),
-    getWalletBalances(user.id),
+    getBalancesToday(user.id),
     db.select().from(recurring).where(eq(recurring.userId, user.id)),
     db.select({
       walletId: transactions.walletId,
@@ -91,7 +91,7 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
         gte(transactions.transaction_date, now.minus({ days: REPLAY_HISTORY_DAYS }).toJSDate()),
       )),
     db.select({ walletId: walletDigest.walletId, day: sql<string>`to_char(min(${walletDigest.day}), 'YYYY-MM-DD')` }).from(walletDigest)
-      .where(and(eq(walletDigest.userId, user.id), sql`${walletDigest.count} <> 0`))
+      .where(and(eq(walletDigest.userId, user.id), sql`${walletDigest.count} <> 0`, sql`${walletDigest.day} <= ${today}::date`))
       .groupBy(walletDigest.walletId),
     db.select({
       walletId: walletDigest.walletId,
@@ -104,6 +104,15 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
   ]);
 
   const byId = new Map(owned.map((w) => [w.id, w]));
+  const past = entries.filter((e) => e.date <= today);
+  const dated = entries.filter((e) => e.date > today && e.date <= end).flatMap((e): Event[] => {
+    const amount = Number(e.amount);
+    const base = { date: e.date, label: e.description || e.type || "" };
+    if (e.type === "income" || e.type === "expense") return [{ ...base, walletId: e.walletId, amount: e.type === "income" ? amount : -amount, kind: e.type }];
+    if (e.type === "adjustment") return [{ ...base, walletId: e.walletId, amount, kind: "transfer" }];
+    const sent: Event = { ...base, walletId: e.walletId, amount: -amount, kind: "transfer" };
+    return e.toWalletId ? [sent, { ...base, walletId: e.toWalletId, amount: Number(e.received), kind: "transfer" }] : [sent];
+  }).filter((e) => byId.has(e.walletId));
   const recent = await confirmedAmounts(user.id, rules.filter((r) => r.variable).map((r) => r.id));
   const active: Rule[] = await Promise.all(rules.filter((r) => byId.has(r.walletId)).map(async (r) => {
     const history = recent.get(r.id);
@@ -149,7 +158,7 @@ forecastRouter.post("/", authenticated, zValidator("json", z.object({
     try { toMain = convert(1, w.currency); } catch { /* no rate for it */ }
     return { id: w.id, balance: Number(balances.get(w.id) ?? 0), isSaving: !!w.isSavingAccount, goal: Number(w.savingAccountGoal ?? 0), toMain };
   });
-  const scheduled = scheduledEvents(known, today, end, movements);
+  const scheduled = [...scheduledEvents(known, today, end, movements), ...dated].sort((a, b) => a.date.localeCompare(b.date));
   const extra: Event[] = input.whatIf.filter((e) => byId.has(e.walletId) && e.date > today && e.date <= end).map((e) => ({ ...e, kind: "whatif" }));
   // Replay first: how wrong past predictions were decides how wide each wallet's range is
   const round = (value: number) => Math.round(value * 100) / 100;

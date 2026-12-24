@@ -17,6 +17,8 @@ import LoadingButton from "@/client/components/common/loading-button";
 import { Skeleton } from "@/client/components/ui/skeleton";
 import { DateTime } from "luxon";
 import CategorySelect from "./category-select";
+import RecurringSelect from "./recurring-select";
+import { type RecurringItem } from "@/server/db/recurring";
 import SplitFields, { splitReady, type SplitLine } from "./split-fields";
 import { type TransactionWithCategory } from "@/server/db/transaction";
 import { toast } from "sonner";
@@ -54,6 +56,7 @@ type State = {
   selectedFirstWallet?: string;
   selectedSecondWallet?: string;
   selectedCategory?: string;
+  selectedRecurring?: string;
   /** Parts of a split, or null for a single category */
   splits: SplitLine[] | null;
 };
@@ -70,6 +73,7 @@ const initialState = (defaultTab: TransactionType): State => ({
   selectedFirstWallet: undefined,
   selectedSecondWallet: undefined,
   selectedCategory: undefined,
+  selectedRecurring: undefined,
   splits: null,
 });
 
@@ -114,12 +118,13 @@ export default function EditTransactionModal({
     selectedFirstWallet,
     selectedSecondWallet,
     selectedCategory,
+    selectedRecurring,
     splits,
   } = state;
   const amount = Number(state.amount);
 
   const { data: walletsData, isLoading: isLoadingWallets } = useFetch<WalletType[]>(open ? "/api/wallets" : null, { queryKey: ["wallets", "list"] });
-  const createTransaction = useMutation<any, NewTransaction & { confirmOverdraft?: boolean }>("/api/transactions", "POST", {
+  const createTransaction = useMutation<any, NewTransaction & { confirmOverdraft?: boolean; recurring?: { id: string; date: string } }>("/api/transactions", "POST", {
     invalidates: LEDGER_KEYS,
   });
   const updateTransaction = useMutation<Record<string, unknown>, unknown>(() => `/api/transactions/${transaction?.id}`, "POST", {
@@ -132,6 +137,10 @@ export default function EditTransactionModal({
   // A transfer needs a destination; income and expenses need a category
   const canSave = selectedFirstWallet && date && amount > 0 && !sameWallet &&
     (transactionType === "transfer" ? editing || selectedSecondWallet : splits ? splitReady(amount, splits) : selectedCategory);
+
+  const { data: recurringData } = useFetch<RecurringItem[]>(open && !editing ? "/api/recurring" : null, { queryKey: ["recurring"] });
+  const payable = editing ? [] : (recurringData ?? []).filter((item) => item.type === transactionType);
+  const paying = payable.find((item) => item.id === selectedRecurring);
 
   const wallets = walletsData ?? [];
   const firstWallet = wallets.find((w) => w.id === selectedFirstWallet);
@@ -193,6 +202,7 @@ export default function EditTransactionModal({
         categoryId: category,
         splits: parts,
         type: transactionType,
+        recurring: paying && { id: paying.id, date: paying.nextDate },
         confirmOverdraft: confirmOverdraft || undefined,
       },
       {
@@ -214,9 +224,32 @@ export default function EditTransactionModal({
     dispatch({ type: "set", field: "transactionType", value });
     dispatch({ type: "set", field: "selectedCategory", value: undefined });
     dispatch({ type: "set", field: "splits", value: null });
+    dispatch({ type: "set", field: "selectedRecurring", value: undefined });
+  };
+
+  const pickRecurring = (item?: RecurringItem) => {
+    const filled = (from?: RecurringItem) => ({
+      amount: from && (from.estimate ?? Number(from.amount)).toFixed(2),
+      description: from?.description,
+      selectedCategory: from?.categoryId ?? undefined,
+      selectedFirstWallet: from?.walletId,
+      selectedSecondWallet: from?.toWalletId ?? undefined,
+    });
+    const before = filled(paying);
+    const next = filled(item);
+    dispatch({ type: "set", field: "selectedRecurring", value: item?.id });
+    if (!item) return;
+    if (!state.amount || Number(state.amount) === Number(before.amount)) dispatch({ type: "set", field: "amount", value: next.amount });
+    if (!description || description === before.description) dispatch({ type: "set", field: "description", value: next.description });
+    if (!splits && (!selectedCategory || selectedCategory === before.selectedCategory)) dispatch({ type: "set", field: "selectedCategory", value: next.selectedCategory });
+    dispatch({ type: "set", field: "selectedFirstWallet", value: next.selectedFirstWallet });
+    dispatch({ type: "set", field: "selectedSecondWallet", value: next.selectedSecondWallet });
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (event.defaultPrevented || target.closest("[role=listbox], [data-radix-popper-content-wrapper]")) return;
+
     const keyToType: Record<string, TransactionType> = {
       e: "expense",
       i: "income",
@@ -224,7 +257,7 @@ export default function EditTransactionModal({
     };
 
     // Enter in a text field saves; on buttons and pickers it keeps its usual meaning
-    if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") {
+    if (event.key === "Enter" && target.tagName === "INPUT") {
       event.preventDefault();
       if (canSave && !createTransaction.isPending && !updateTransaction.isPending) addTransaction(!!overdraft);
       return;
@@ -232,13 +265,13 @@ export default function EditTransactionModal({
 
     const pressedKey = event.key.toLowerCase();
     // Only trigger if the event target is not an input, textarea, or contenteditable element
-    const target = event.target as HTMLElement;
     const isInputLike =
+      target.role === "combobox" ||
       target.tagName === "INPUT" ||
       target.tagName === "TEXTAREA" ||
       target.isContentEditable;
 
-    if (!isInputLike && keyToType[pressedKey]) {
+    if (!editing && !isInputLike && !event.ctrlKey && !event.metaKey && !event.altKey && keyToType[pressedKey]) {
       setTransactionType(keyToType[pressedKey]);
     }
   };
@@ -308,7 +341,7 @@ export default function EditTransactionModal({
                       <Label>{tGeneral("date")}</Label>
                       <DatePicker
                         value={date}
-                        onChange={(value) => dispatch({ type: "set", field: "date", value })}
+                        onChange={(value) => value && dispatch({ type: "set", field: "date", value })}
                         placeholder={tGeneral("select_date")}
                       />
                     </div>
@@ -398,7 +431,7 @@ export default function EditTransactionModal({
                       </Button>
                     </div>
                   ))}
-
+                  {payable.length > 0 && <RecurringSelect items={payable} value={selectedRecurring} onSelect={pickRecurring} />}
                 </>
               )
             )}

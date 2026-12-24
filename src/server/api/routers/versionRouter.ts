@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { authenticated, type AuthVariables } from "../authenticate";
-import { currentVersion, isNewer, latestRelease } from "../services/version";
+import { isNewer } from "@/semver";
+import { currentVersion, latestRelease } from "../services/version";
 
 const versionRouter = new Hono<AuthVariables>();
 

@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import { useVersion } from "@/client/components/layout/version-label"
+import { useVersion } from "@/client/hooks/use-version"
 
 // Outside the hook: every page mounts its own layout, and the version to compare with is the one this tab started on
 let loaded: string | undefined

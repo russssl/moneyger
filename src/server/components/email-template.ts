@@ -45,7 +45,12 @@ export const resetPasswordEmail = (firstName: string, url: string) => layout({
   ],
 });
 
-export const verificationEmail = (firstName: string, url: string) => layout({
+const duration = (seconds: number) => {
+  const [amount, unit] = seconds % 86400 === 0 ? [seconds / 86400, "day"] : seconds % 3600 === 0 ? [seconds / 3600, "hour"] : [Math.max(1, Math.round(seconds / 60)), "minute"];
+  return `${amount} ${unit}${amount === 1 ? "" : "s"}`;
+};
+
+export const verificationEmail = (firstName: string, url: string, expiresIn: number) => layout({
   title: "Verify Your Email",
   firstName,
   intro: "Thank you for creating an account! Please verify your email address by clicking the button below:",
@@ -54,7 +59,7 @@ export const verificationEmail = (firstName: string, url: string) => layout({
   fallback: true,
   noticeTitle: "Important Notice:",
   notices: [
-    "This link will expire in 1 hour.",
+    `This link will expire in ${duration(expiresIn)}.`,
     "If you did not create this account, please ignore this email.",
   ],
 });

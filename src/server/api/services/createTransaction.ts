@@ -27,9 +27,9 @@ export type TransactionInput = {
  * What the wallet would hold after money leaves it, counted up to the end of that day.
  * Null when it stays at or above zero. Only warns: going below zero is allowed.
  */
-export async function overdraftOf(userId: string, walletId: string, amount: string, date: Date) {
-  const cutoff = getPeriodBounds(dayOf(date, await getTimeZone(userId)), "day").end;
-  const balances = await getWalletBalances(userId, new Date(cutoff.getTime() + 1));
+export async function overdraftOf(tx: Tx, userId: string, walletId: string, amount: string, date: Date) {
+  const cutoff = getPeriodBounds(dayOf(date, await getTimeZone(userId, tx)), "day").end;
+  const balances = await getWalletBalances(userId, new Date(cutoff.getTime() + 1), tx);
   const balance = Number(balances.get(walletId) ?? 0);
   const after = Math.round((balance - Number(amount)) * 100) / 100;
   return after < 0 ? { balance, after } : null;
@@ -69,7 +69,7 @@ export async function createTransaction(tx: Tx, user: { id: string; currency?: s
     description,
     type,
     recurringId,
-    categoryId: splits.length ? null : categoryId || null,
+    categoryId: type === "transfer" || splits.length ? null : categoryId || null,
   };
   const transaction = await tx.insert(transactions).values(transactionValues).returning().execute().then((res) => res[0]);
 

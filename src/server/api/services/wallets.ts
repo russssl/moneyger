@@ -8,6 +8,11 @@ import { DateTime } from "luxon";
 import { dayOf, getPeriodBounds, getTimeZone, getWalletBalances } from "./digest";
 import { getConverter } from "./rates";
 
+const CACHE_MS = 24 * 60 * 60 * 1000;
+const RETRY_AFTER_MS = 10 * 60 * 1000;
+let request: Promise<any> | null = null;
+let failedAt = 0;
+
 /**
  * class to interact with exchange rate API
  */
@@ -60,6 +65,22 @@ class CurrencyApi {
     const hourKey = `exchange_rate_quota_hourly:${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`;
     // Set with expiration of 1 hour (3600 seconds) so it auto-expires
     await cache.setEx(hourKey, 3600, remaining.toString());
+  }
+
+  async fetchOnce(currency: string) {
+    if (Date.now() - failedAt < RETRY_AFTER_MS) throw new Error("Exchange rates are unavailable, retrying later");
+    request ??= this.fetchData(currency)
+      .then((data) => {
+        if (!data?.rates) throw new Error("Failed to fetch exchange rates: invalid response format");
+        failedAt = 0;
+        return data;
+      })
+      .catch((error) => {
+        failedAt = Date.now();
+        throw error;
+      })
+      .finally(() => { request = null; });
+    return request;
   }
 
   async fetchData(currency: string) {
@@ -118,74 +139,19 @@ class CurrencyApi {
   }
 
   async getAllExchangeRates() {
-    // Always fetch from USD base to get all currencies in one request
-    // This way we only need 1 request per day instead of one per currency
     const cache = await redis();
     const cacheKey = "exchange_rate:all";
     const raw = await cache.get(cacheKey);
-    
-    // If we have cached data, check its age
-    if (raw) {
-      const cached = JSON.parse(raw);
-      const age = Date.now() - (cached.timestamp || 0);
-      const ageInHours = age / 3600000; // Convert to hours
-      
-      // If data is fresh (< 1 day), return it
-      if (ageInHours < 24) {
-        cached.isStale = false;
-        return cached;
-      }
-      
-      // Data is stale (> 1 day), try to fetch fresh data
-      try {
-        const data = await this.fetchData("USD");
-        
-        const rates = data?.rates;
-        if (!rates) {
-          console.error("API response:", JSON.stringify(data, null, 2));
-          throw new Error("Failed to fetch exchange rates: invalid response format");
-        }
+    const cached = raw ? JSON.parse(raw) : null;
+    if (cached && Date.now() - (cached.timestamp || 0) < CACHE_MS) return { ...cached, isStale: false };
 
-        // Delete old cache and save new data
-        await cache.del(cacheKey);
-        const now = Date.now();
-        const cacheData = {
-          rates,
-          timestamp: now,
-          isStale: false,
-        };
-        await cache.set(cacheKey, JSON.stringify(cacheData));
-        
-        return cacheData;
-      } catch (error) {
-        console.error("Failed to fetch exchange rates, returning stale cache:", error);
-        cached.isStale = true;
-        return cached;
-      }
-    }
-
-    // No cache - must fetch from API
     try {
-      const data = await this.fetchData("USD");
-      
-      const rates = data?.rates;
-      if (!rates) {
-        console.error("API response:", JSON.stringify(data, null, 2));
-        throw new Error("Failed to fetch exchange rates: invalid response format");
-      }
-
-      // Cache the data with timestamp (no TTL - keep until manually cleared)
-      const now = Date.now();
-      const cacheData = {
-        rates,
-        timestamp: now,
-        isStale: false,
-      };
-      await cache.set(cacheKey, JSON.stringify(cacheData));
-      
-      return cacheData;
+      const { rates } = await this.fetchOnce("USD");
+      const fresh = { rates, timestamp: Date.now(), isStale: false };
+      await cache.set(cacheKey, JSON.stringify(fresh));
+      return fresh;
     } catch (error) {
-      console.error("Failed to fetch exchange rates and no cache available:", error);
+      if (cached) return { ...cached, isStale: true };
       throw error;
     }
   }
@@ -293,15 +259,13 @@ export async function calculateWalletTrends(
   userMainCurrency: string, 
   days = 30
 ): Promise<WalletTrends> {
-  const now = DateTime.now().startOf("day");
-  const startDate = now.minus({ days }).startOf("day").toJSDate();
-  const endDate = now.endOf("day").toJSDate();
+  const startDate = DateTime.now().minus({ days }).toJSDate();
 
   // Get current balances (without date filter)
   const currentBalance = await calculateTotalBalance(userId, userMainCurrency);
   
   // Get balances from 30 days ago
-  const pastBalance = await calculateTotalBalance(userId, userMainCurrency, startDate, endDate);
+  const pastBalance = await calculateTotalBalance(userId, userMainCurrency, startDate);
 
   // Calculate total trend with 1 decimal place
   const totalTrend = Number(

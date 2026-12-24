@@ -36,8 +36,8 @@ export async function lockLedger(tx: Tx, userId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
 }
 
-export async function getTimeZone(userId: string): Promise<string> {
-  const [row] = await db.select({ timezone: user.timezone }).from(user).where(eq(user.id, userId));
+export async function getTimeZone(userId: string, on: Tx | typeof db = db): Promise<string> {
+  const [row] = await on.select({ timezone: user.timezone }).from(user).where(eq(user.id, userId));
   return row?.timezone ?? "UTC";
 }
 
@@ -152,13 +152,22 @@ export async function rebuildDigests(tx: Tx, userId: string): Promise<number> {
 const netSum = sql<string>`coalesce(sum(${walletDigest.income} - ${walletDigest.expense} + ${walletDigest.adjustment} + ${walletDigest.transferIn} - ${walletDigest.transferOut}), 0)`;
 
 /** Balance of each wallet in its own currency, counting days before `before`. */
-export async function getWalletBalances(userId: string, before?: Date): Promise<Map<string, string>> {
-  const rows = await db
+export async function getWalletBalances(userId: string, before?: Date, on: Tx | typeof db = db): Promise<Map<string, string>> {
+  const rows = await on
     .select({ walletId: walletDigest.walletId, net: netSum })
     .from(walletDigest)
     .where(and(eq(walletDigest.userId, userId), before ? lt(walletDigest.day, before) : undefined))
     .groupBy(walletDigest.walletId);
   return new Map(rows.map((r) => [r.walletId, r.net]));
+}
+
+export async function getTomorrow(userId: string, on: Tx | typeof db = db) {
+  const endOfToday = getPeriodBounds(dayOf(new Date(), await getTimeZone(userId, on)), "day").end;
+  return new Date(endOfToday.getTime() + 1);
+}
+
+export async function getBalancesToday(userId: string) {
+  return getWalletBalances(userId, await getTomorrow(userId));
 }
 
 async function getNetBefore(userId: string, before: Date, mainCurrency: string, isSavingAccount?: boolean, walletId?: string) {
@@ -181,7 +190,8 @@ async function getNetBefore(userId: string, before: Date, mainCurrency: string, 
 }
 
 export async function getNetWorthForMonthFromDigest(userId: string, month: number, year: number, mainCurrency: string): Promise<number> {
-  return getNetBefore(userId, new Date(Date.UTC(year, month + 1, 1)), mainCurrency);
+  const tomorrow = await getTomorrow(userId);
+  return getNetBefore(userId, new Date(Math.min(Date.UTC(year, month + 1, 1), tomorrow.getTime())), mainCurrency);
 }
 
 /** Total balance at the end of the cutoff's day. */
@@ -293,7 +303,7 @@ export async function getMonthlyWalletValues(userId: string, months: Date[], mai
     .select({ walletId: walletDigest.walletId, currency: wallets.currency, day: walletDigest.day, net: netSum })
     .from(walletDigest)
     .innerJoin(wallets, eq(walletDigest.walletId, wallets.id))
-    .where(eq(walletDigest.userId, userId))
+    .where(and(eq(walletDigest.userId, userId), lt(walletDigest.day, await getTomorrow(userId))))
     .groupBy(walletDigest.walletId, wallets.currency, walletDigest.day);
   const convert = await getConverter(mainCurrency);
 

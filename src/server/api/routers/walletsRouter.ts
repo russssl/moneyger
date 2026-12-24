@@ -4,7 +4,7 @@ import { authenticated, getUserData } from "../authenticate";
 import { zValidator } from "@hono/zod-validator"
 import { z } from "zod";
 import { wallets } from "@/server/db/wallet";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, gte, isNull, ne, or } from "drizzle-orm";
 import { recurring } from "@/server/db/recurring";
 import db from "@/server/db";
 import { WALLET_COLORS } from "@/walletColors";
@@ -14,7 +14,8 @@ import { transactions } from "@/server/db/transaction";
 import { transfers } from "@/server/db/transfer";
 import { saveRate } from "../services/rates";
 import { HTTPException } from "hono/http-exception";
-import { getWalletBalances, incrementDigest, lockLedger } from "../services/digest";
+import { walletDigest } from "@/server/db/digest";
+import { getBalancesToday, getTomorrow, getWalletBalances, incrementDigest, lockLedger } from "../services/digest";
 
 const walletsRouter = new Hono<AuthVariables>();
 
@@ -24,7 +25,7 @@ walletsRouter.get("/", authenticated, async (c) => {
     where: and(eq(wallets.userId, user.id), isNull(wallets.archivedAt)),
     orderBy: (wallets, { asc }) => [asc(wallets.name)],
   });
-  const balances = await getWalletBalances(user.id);
+  const balances = await getBalancesToday(user.id);
   return c.json(res_wallets.map((w) => ({ ...w, balance: balances.get(w.id) ?? "0" })));
 });
 
@@ -113,7 +114,7 @@ walletsRouter.get("/:id", authenticated, async (c) => {
   if (!res_wallet) {
     throw new HTTPException(404, { message: "We couldn't find that wallet." });
   }
-  const balances = await getWalletBalances(user.id);
+  const balances = await getBalancesToday(user.id);
   return c.json({ ...res_wallet, balance: balances.get(res_wallet.id) ?? "0" });
 });
 
@@ -237,8 +238,17 @@ walletsRouter.delete("/:id", authenticated, async (c) => {
       return;
     }
 
+    const [upcoming] = await tx.select({ day: walletDigest.day }).from(walletDigest).where(and(
+      eq(walletDigest.walletId, id),
+      gte(walletDigest.day, await getTomorrow(user.id, tx)),
+      or(ne(walletDigest.count, 0), ne(walletDigest.transferIn, "0")),
+    )).limit(1);
+    if (upcoming) {
+      throw new HTTPException(400, { message: "This wallet has transactions dated in the future. Delete them or change their date first." });
+    }
+
     // Close at zero so totals stay right without special cases, then hide
-    const balance = (await getWalletBalances(user.id)).get(id) ?? "0";
+    const balance = (await getWalletBalances(user.id, undefined, tx)).get(id) ?? "0";
     if (Number(balance) !== 0) {
       const amount = balance.startsWith("-") ? balance.slice(1) : `-${balance}`;
       const date = new Date();

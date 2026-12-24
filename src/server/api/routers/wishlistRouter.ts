@@ -71,7 +71,7 @@ wishlistRouter.post("/order", authenticated, zValidator("json", z.object({ ids: 
   return c.json({ ok: true });
 });
 
-wishlistRouter.post("/:id", authenticated, zValidator("json", fields.partial().extend({ bought: z.boolean().optional() })), async (c) => {
+wishlistRouter.post("/:id", authenticated, zValidator("json", fields.partial().extend({ bought: z.boolean().optional() }).refine((v) => Object.keys(v).length > 0, "Nothing to change")), async (c) => {
   const { user } = await getUserData(c);
   const { bought, price, ...input } = c.req.valid("json");
   if (input.walletId !== undefined) await checkWallet(user.id, input.walletId);

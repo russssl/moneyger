@@ -53,7 +53,7 @@ export function WalletStep({ walletState, dispatchWallet, currency, onSubmit }: 
             allowNegative
             currency={walletState.currency || currency}
             value={walletState.balance}
-            onValueChange={(value) => dispatchWallet({ type: "SET_BALANCE", payload: value === "" ? null : parseFloat(value) })}
+            onValueChange={(value) => dispatchWallet({ type: "SET_BALANCE", payload: Number.isNaN(parseFloat(value)) ? null : parseFloat(value) })}
           />
           <p className="text-xs text-muted-foreground">{t("initial_balance_hint")}</p>
         </div>

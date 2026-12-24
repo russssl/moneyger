@@ -29,6 +29,11 @@ export const env = createEnv({
       .optional()
       .default("false")
       .transform((v) => v === "true" || v === "1"),
+    DISABLE_SIGNUP: z
+      .string()
+      .optional()
+      .default("false")
+      .transform((v) => v === "true" || v === "1"),
     EMAIL_VERIFICATION_EXPIRES_IN: z.coerce.number().optional().default(3600),
     SMTP_HOST: z.string().optional(),
     SMTP_PORT: z.coerce.number().optional(),
@@ -106,6 +111,7 @@ export const env = createEnv({
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
     EMAIL_FROM: process.env.EMAIL_FROM,
     REQUIRES_EMAIL_CONFIRMATION: process.env.REQUIRES_EMAIL_CONFIRMATION,
+    DISABLE_SIGNUP: process.env.DISABLE_SIGNUP,
     EMAIL_VERIFICATION_EXPIRES_IN: process.env.EMAIL_VERIFICATION_EXPIRES_IN,
     SMTP_HOST: process.env.SMTP_HOST,
     SMTP_PORT: process.env.SMTP_PORT,

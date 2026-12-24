@@ -106,6 +106,11 @@ function TransactionsPage() {
     },
   })
 
+  const lastPage = transactions ? Math.max(1, Math.ceil(transactions.total / pageSize)) : undefined
+  useEffect(() => {
+    if (lastPage && page > lastPage) updateParams({ page: String(lastPage) })
+  }, [lastPage, page])
+
   if (isSessionPending) return null
   if (!session) return <Navigate to="/login" />
 

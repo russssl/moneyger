@@ -37,7 +37,7 @@ export function useQuickAdd({ onSaved, keys = false }: { onSaved?: () => void; k
   useEffect(() => {
     if (!keys) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || typing(e.target) || document.querySelector("[role=dialog]")) return
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || typing(e.target) || document.querySelector("[role=dialog], [role=listbox], [role=menu]")) return
       const choice = ({ e: "expense", i: "income", t: "transfer" } as const)[e.key.toLowerCase() as "e" | "i" | "t"]
       if (!choice) return
       e.preventDefault()
