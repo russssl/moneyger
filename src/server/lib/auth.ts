@@ -164,7 +164,7 @@ export const auth = betterAuth({
       if (!field) return;
       const value = ((ctx.body ?? {}) as Record<string, unknown>)[field];
       const problem = passwordProblem(typeof value === "string" ? value : "");
-      if (problem) throw new APIError("BAD_REQUEST", { message: problem });
+      if (problem) throw new APIError("BAD_REQUEST", { code: problem, message: problem });
     }),
   },
   socialProviders: {

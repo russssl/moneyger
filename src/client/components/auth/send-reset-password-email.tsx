@@ -25,7 +25,7 @@ export default function SendResetPasswordEmailForm() {
     try {
       // Basic email validation
       if (!email?.includes("@")) {
-        setError("Please enter a valid email address")
+        setError(t("email_invalid"))
         return
       }
 
@@ -36,18 +36,18 @@ export default function SendResetPasswordEmailForm() {
         redirectTo: "/reset-password",
       })
       if (error) {
-        setError(error?.message ?? "An error occurred while sending the reset link")
+        setError(error.message ?? t("reset_link_failed"))
         return
       }
       toast({
-        title: "Reset link sent to your email",
-        description: "Please check your email for the reset link",
+        title: t("reset_link_sent"),
+        description: t("reset_link_sent_description"),
         variant: "success",
       })
       void navigate({ to: "/login" })
     } catch (error) {
       console.error(error)
-      setError("An error occurred while sending the reset link")
+      setError(t("reset_link_failed"))
     } finally {
       setIsLoading(false)
     }
@@ -55,9 +55,9 @@ export default function SendResetPasswordEmailForm() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader>
-        <CardTitle className="text-2xl font-bold">Reset Password</CardTitle>
+        <CardTitle className="text-2xl font-bold">{t("reset_password")}</CardTitle>
         <CardDescription>
-          Enter your email address and we&apos;ll send you a link to reset your password.
+          {t("reset_link_description")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -68,7 +68,7 @@ export default function SendResetPasswordEmailForm() {
         }}>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email">{t("email")}</Label>
               <Button variant="link" className="text-sm" asChild>
                 <Link to="/login" className="px-0">
                   <ArrowLeft className="h-4 w-4" />

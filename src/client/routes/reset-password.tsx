@@ -2,12 +2,14 @@
 import { createFileRoute, useLocation } from "@tanstack/react-router"
 import ResetPasswordForm from "@/client/components/auth/reset-password-form"
 import { PublicLayout } from "@/client/components/public-layout"
+import { useTranslation } from "react-i18next"
 
 export const Route = createFileRoute("/reset-password")({
   component: ResetPasswordPage,
 })
 
 function ResetPasswordPage() {
+  const { t } = useTranslation("register_login")
   const location = useLocation()
   const searchParams = new URLSearchParams(location.search)
   const token = searchParams.get("token")
@@ -16,7 +18,7 @@ function ResetPasswordPage() {
     return (
       <PublicLayout>
         <div className="h-screen flex items-center justify-center overflow-hidden">
-          Invalid token
+          {t("reset_link_invalid")}
         </div>
       </PublicLayout>
     )

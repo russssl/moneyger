@@ -1,5 +1,6 @@
 import { useQuery, useMutation as useTanstackMutation, useQueryClient, type QueryKey } from "@tanstack/react-query"
 import { useState } from "react";
+import { errorText } from "@/client/lib/errors";
 
 type ReqOptions = RequestInit & { query?: Record<string, any>; body?: string }
 
@@ -15,40 +16,13 @@ class APIError extends Error {
 }
 
 async function buildApiError(response: Response) {
-  const defaultMessage = "Something went wrong. Please try again."
-  let message = defaultMessage
-  let details: unknown = null
+  const details = (await response.json().catch(() => null)) as { code?: string } | null
 
-  try {
-    const contentType = response.headers.get("content-type")
-    if (contentType?.includes("application/json")) {
-      const errorData = await response.json()
-      message = errorData?.message || errorData?.error || defaultMessage
-      details = errorData
-    } else {
-      const text = await response.text()
-      if (text) {
-        message = text
-      }
-      details = text
-    }
-  } catch {
-    message = defaultMessage
-  }
+  if (details?.code === "under_attack") window.dispatchEvent(new Event("under-attack"))
 
-  // If it's a 503 with attack message, dispatch event for attack mode banner
-  if (response.status === 503 && typeof message === "string" && message.includes("not available")) {
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("api-error", {
-          detail: { status: 503, message, details },
-        })
-      )
-    }
-  }
-
-  return new APIError(message, response.status, details)
+  return new APIError(errorText(details), response.status, details)
 }
+
 export async function fetchWithToken(
   url: string,
   options: ReqOptions = {}

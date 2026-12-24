@@ -3,7 +3,6 @@ import { partAmount, partCategory, splitsOf } from "../services/splits";
 import { transactionSplits } from "@/server/db/transactionSplit";
 import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { DateTime } from "luxon";
 import { z } from "zod";
 import db from "@/server/db";
@@ -15,6 +14,7 @@ import { authenticated, type AuthVariables, getUserData } from "../authenticate"
 import { getTimeZone } from "../services/digest";
 import { getConverter, rateInto } from "../services/rates";
 import { localTime } from "../services/timezone";
+import { AppError, errorCode } from "@/server/lib/errors";
 
 const budgetsRouter = new Hono<AuthVariables>();
 
@@ -137,14 +137,14 @@ budgetsRouter.get("/history", authenticated, zValidator("query", z.object({
 
 budgetsRouter.put("/", authenticated, zValidator("json", z.object({
   categoryId: z.string(),
-  amount: z.number().positive("Amount must be positive").finite().multipleOf(0.01, "Use at most two decimals").max(1_000_000_000),
+  amount: z.number().positive(errorCode("amount_positive")).finite().multipleOf(0.01, errorCode("amount_decimals")).max(1_000_000_000),
 })), async (c) => {
   const { user } = await getUserData(c);
   const { categoryId, amount } = c.req.valid("json");
   const category = await db.query.categories.findFirst({
     where: and(eq(categories.id, categoryId), eq(categories.createdBy, user.id), eq(categories.type, "expense")),
   });
-  if (!category) throw new HTTPException(404, { message: "We couldn't find that category." });
+  if (!category) throw new AppError(404, "category_not_found");
 
   const values = { amount: String(amount), currency: user.currency ?? "USD" };
   const [budget] = await db.insert(budgets)
@@ -159,8 +159,8 @@ budgetsRouter.delete("/:id", authenticated, async (c) => {
   const deleted = await db.delete(budgets)
     .where(and(eq(budgets.id, c.req.param("id")), eq(budgets.userId, user.id)))
     .returning({ id: budgets.id });
-  if (!deleted.length) throw new HTTPException(404, { message: "We couldn't find that budget." });
-  return c.json({ message: "Deleted" });
+  if (!deleted.length) throw new AppError(404, "budget_not_found");
+  return c.json({ success: true });
 });
 
 export default budgetsRouter;

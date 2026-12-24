@@ -1,5 +1,4 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
 import type db from "@/server/db";
 import { categories } from "@/server/db/category";
 import { transactions } from "@/server/db/transaction";
@@ -8,6 +7,7 @@ import { wallets } from "@/server/db/wallet";
 import { dayOf, getPeriodBounds, getTimeZone, getWalletBalances, incrementDigest, incrementDigestForTransfer } from "./digest";
 import { convertExact, saveRate } from "./rates";
 import { saveSplits, type Split } from "./splits";
+import { AppError } from "@/server/lib/errors";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -48,17 +48,17 @@ export async function createTransaction(tx: Tx, user: { id: string; currency?: s
   });
 
   if (!wallet || wallet.archivedAt) {
-    throw new HTTPException(404, { message: "We couldn't find that wallet." });
+    throw new AppError(404, "wallet_not_found");
   }
 
   if (type !== "transfer" && categoryId && !splits.length) {
     const cat = await tx.query.categories.findFirst({
       where: and(eq(categories.id, categoryId), eq(categories.createdBy, user.id)),
     });
-    if (!cat) throw new HTTPException(400, { message: "Invalid category" });
-    if (cat.type !== type) throw new HTTPException(400, { message: `Category type mismatch: expected ${type}` });
+    if (!cat) throw new AppError(400, "category_invalid");
+    if (cat.type !== type) throw new AppError(400, "category_invalid");
   } else if (type !== "transfer" && !categoryId && !splits.length) {
-    throw new HTTPException(400, { message: "Category required" });
+    throw new AppError(400, "category_required");
   }
 
   const transactionValues = {
@@ -74,7 +74,7 @@ export async function createTransaction(tx: Tx, user: { id: string; currency?: s
   const transaction = await tx.insert(transactions).values(transactionValues).returning().execute().then((res) => res[0]);
 
   if (!transaction) {
-    throw new HTTPException(500, { message: "We couldn't save your transaction. Please try again." });
+    throw new AppError(500, "transaction_not_saved");
   }
 
 
@@ -87,7 +87,7 @@ export async function createTransaction(tx: Tx, user: { id: string; currency?: s
   }
   
   if (!toWalletId) {
-    throw new HTTPException(400, { message: "Select a destination wallet to create a transfer." });
+    throw new AppError(400, "destination_required");
   }
 
   const destinationWallet = await tx.query.wallets.findFirst({
@@ -98,7 +98,7 @@ export async function createTransaction(tx: Tx, user: { id: string; currency?: s
   });
 
   if (!wallet?.currency || !destinationWallet?.currency || destinationWallet.archivedAt) {
-    throw new HTTPException(404, { message: "We couldn't find one of the wallets needed for this transfer." });
+    throw new AppError(404, "wallet_not_found");
   }
 
   const transfer: NewTransfer = {

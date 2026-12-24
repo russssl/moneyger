@@ -138,8 +138,9 @@ export default function EditTransactionModal({
   const canSave = selectedFirstWallet && date && amount > 0 && !sameWallet &&
     (transactionType === "transfer" ? editing || selectedSecondWallet : splits ? splitReady(amount, splits) : selectedCategory);
 
-  const { data: recurringData } = useFetch<RecurringItem[]>(open && !editing ? "/api/recurring" : null, { queryKey: ["recurring"] });
-  const payable = editing ? [] : (recurringData ?? []).filter((item) => item.type === transactionType);
+  const { data: recurringData } = useFetch<RecurringItem[]>(open ? "/api/recurring" : null, { queryKey: ["recurring"] });
+  const attached = recurringData?.find((item) => item.id === transaction?.recurringId);
+  const payable = transaction?.recurringId ? [] : (recurringData ?? []).filter((item) => item.type === transactionType);
   const paying = payable.find((item) => item.id === selectedRecurring);
 
   const wallets = walletsData ?? [];
@@ -183,7 +184,7 @@ export default function EditTransactionModal({
       const moved = new Date(date);
       moved.setHours(original.getHours(), original.getMinutes(), original.getSeconds(), original.getMilliseconds());
       updateTransaction.mutate(
-        { amount, transaction_date: moved, description, categoryId: category, splits: parts },
+        { amount, transaction_date: moved, description, categoryId: category, splits: parts, recurring: paying && { id: paying.id, date: paying.nextDate } },
         {
           onSuccess: () => onOpenChange(false),
           onError: (error) => toast.error(error.message),
@@ -242,6 +243,7 @@ export default function EditTransactionModal({
     if (!state.amount || Number(state.amount) === Number(before.amount)) dispatch({ type: "set", field: "amount", value: next.amount });
     if (!description || description === before.description) dispatch({ type: "set", field: "description", value: next.description });
     if (!splits && (!selectedCategory || selectedCategory === before.selectedCategory)) dispatch({ type: "set", field: "selectedCategory", value: next.selectedCategory });
+    if (editing) return;
     dispatch({ type: "set", field: "selectedFirstWallet", value: next.selectedFirstWallet });
     dispatch({ type: "set", field: "selectedSecondWallet", value: next.selectedSecondWallet });
   };
@@ -432,6 +434,7 @@ export default function EditTransactionModal({
                     </div>
                   ))}
                   {payable.length > 0 && <RecurringSelect items={payable} value={selectedRecurring} onSelect={pickRecurring} />}
+                  {attached && <p className="text-sm text-muted-foreground">{t("pays_recurring_attached", { name: attached.description })}</p>}
                 </>
               )
             )}

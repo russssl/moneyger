@@ -1,3 +1,8 @@
+# V0.6.1 - Link recurring items when editing
+
+## Improvements
+- "Pays a recurring item" is now also there when you edit a transaction, so you can link a payment you already saved.
+
 # V0.6.0 - Pay recurring items early
 
 ## New

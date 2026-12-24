@@ -13,9 +13,9 @@ import { calculateTotalBalance, getCurrentExchangeRate } from "../services/walle
 import { transactions } from "@/server/db/transaction";
 import { transfers } from "@/server/db/transfer";
 import { saveRate } from "../services/rates";
-import { HTTPException } from "hono/http-exception";
 import { walletDigest } from "@/server/db/digest";
 import { getBalancesToday, getTomorrow, getWalletBalances, incrementDigest, lockLedger } from "../services/digest";
+import { AppError, errorCode } from "@/server/lib/errors";
 
 const walletsRouter = new Hono<AuthVariables>();
 
@@ -112,7 +112,7 @@ walletsRouter.get("/:id", authenticated, async (c) => {
     ),
   });
   if (!res_wallet) {
-    throw new HTTPException(404, { message: "We couldn't find that wallet." });
+    throw new AppError(404, "wallet_not_found");
   }
   const balances = await getBalancesToday(user.id);
   return c.json({ ...res_wallet, balance: balances.get(res_wallet.id) ?? "0" });
@@ -122,7 +122,7 @@ walletsRouter.post("/", authenticated, zValidator(
   "json",
   z.object({
     name: z.string().trim().min(1).max(50),
-    currency: z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), { message: `Currency must be one of: ${env.SUPPORTED_CURRENCIES.join(", ")}` }),
+    currency: z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), errorCode("currency_unsupported")),
     isSavingAccount: z.boolean().optional(),
     savingAccountGoal: z.number().min(0).max(1_000_000_000).optional(),
     balance: z.number().finite().multipleOf(0.01).min(-1_000_000_000).max(1_000_000_000).optional(),
@@ -149,7 +149,7 @@ walletsRouter.post("/", authenticated, zValidator(
     const wallet = result[0];
 
     if (!wallet) {
-      throw new HTTPException(500, { message: "We couldn't create your wallet. Please try again." });
+      throw new AppError(500, "wallet_not_created");
     }
 
     if (balance && balance !== 0) {
@@ -174,7 +174,7 @@ walletsRouter.post("/:id", authenticated, zValidator(
   "json",
   z.object({
     name: z.string().trim().min(1).max(50),
-    currency: z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), { message: `Currency must be one of: ${env.SUPPORTED_CURRENCIES.join(", ")}` }),
+    currency: z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), errorCode("currency_unsupported")),
     isSavingAccount: z.boolean().optional(),
     savingAccountGoal: z.number().min(0).max(1_000_000_000).optional(),
     iconName: z.string().max(50).optional(),
@@ -194,7 +194,7 @@ walletsRouter.post("/:id", authenticated, zValidator(
       const used = await tx.query.transactions.findFirst({ where: eq(transactions.walletId, id) });
       const received = await tx.query.transfers.findFirst({ where: eq(transfers.toWalletId, id) });
       if (used || received) {
-        throw new HTTPException(400, { message: "This wallet already has transactions, so its currency can't be changed." });
+        throw new AppError(400, "wallet_currency_locked");
       }
     }
 
@@ -211,7 +211,7 @@ walletsRouter.post("/:id", authenticated, zValidator(
     )).returning().execute().then((res) => res[0]);
 
     if (!wallet) {
-      throw new HTTPException(404, { message: "We couldn't find that wallet." });
+      throw new AppError(404, "wallet_not_found");
     }
 
     return wallet;
@@ -228,7 +228,7 @@ walletsRouter.delete("/:id", authenticated, async (c) => {
       where: and(eq(wallets.userId, user.id), eq(wallets.id, id), isNull(wallets.archivedAt)),
     });
     if (!wallet) {
-      throw new HTTPException(404, { message: "We couldn't find that wallet." });
+      throw new AppError(404, "wallet_not_found");
     }
 
     const used = await tx.query.transactions.findFirst({ where: eq(transactions.walletId, id) });
@@ -244,7 +244,7 @@ walletsRouter.delete("/:id", authenticated, async (c) => {
       or(ne(walletDigest.count, 0), ne(walletDigest.transferIn, "0")),
     )).limit(1);
     if (upcoming) {
-      throw new HTTPException(400, { message: "This wallet has transactions dated in the future. Delete them or change their date first." });
+      throw new AppError(400, "wallet_has_future");
     }
 
     // Close at zero so totals stay right without special cases, then hide
@@ -262,7 +262,7 @@ walletsRouter.delete("/:id", authenticated, async (c) => {
     await tx.update(wallets).set({ archivedAt: new Date() }).where(eq(wallets.id, id));
   });
 
-  return c.json({ message: "Wallet deleted successfully" });
+  return c.json({ success: true });
 });
 
 export default walletsRouter;

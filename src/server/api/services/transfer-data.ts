@@ -1,6 +1,5 @@
 import { createHash } from "crypto";
 import { asc, eq, inArray } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import db from "@/server/db";
 import { categories } from "@/server/db/category";
@@ -13,6 +12,7 @@ import { parseCsv, readText, safeText, toCsv } from "./csv";
 import { lockLedger, rebuildDigests } from "./digest";
 import { getConverter } from "./rates";
 import { env } from "@/env";
+import { AppError, errorCode, type ErrorCode } from "@/server/lib/errors";
 
 // One row per transaction; a split one has a row per category, sharing the id.
 const COLUMNS = [
@@ -73,19 +73,19 @@ export async function exportCsv(userId: string, mainCurrency: string): Promise<s
   return toCsv([[...COLUMNS], ...lines]);
 }
 
-const number = z.string().regex(/^-?\d+(\.\d+)?$/, "is not a number");
+const number = z.string().regex(/^-?\d+(\.\d+)?$/, errorCode("import_not_number"));
 // Money is kept to the cent, as everywhere else in the app (trailing zeros are fine)
-const money = number.refine((v) => (v.split(".")[1] ?? "").replace(/0+$/, "").length <= 2, "has more than two decimals")
-  .refine((v) => Math.abs(Number(v)) <= 1_000_000_000_000, "is too large");
+const money = number.refine((v) => (v.split(".")[1] ?? "").replace(/0+$/, "").length <= 2, errorCode("import_decimals"))
+  .refine((v) => Math.abs(Number(v)) <= 1_000_000_000_000, errorCode("import_number_too_large"));
 // Only currencies this server has rates for, or every total that includes the wallet would fail
-const currency = z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), `is not one of ${env.SUPPORTED_CURRENCIES.join(", ")}`);
+const currency = z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), errorCode("import_currency"));
 // Lengths are checked as stored, after the export's leading apostrophe is removed
-const stored = (max: number) => z.string().refine((v) => readText(v).trim().length <= max, "is too long");
-const name = stored(255).refine((v) => readText(v).trim().length > 0, "is empty");
+const stored = (max: number) => z.string().refine((v) => readText(v).trim().length <= max, errorCode("import_too_long"));
+const name = stored(255).refine((v) => readText(v).trim().length > 0, errorCode("import_empty"));
 
 const rowSchema = z.object({
-  id: z.string().min(1, "is empty").max(255),
-  date: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "is not a date"),
+  id: z.string().min(1, errorCode("import_empty")).max(255),
+  date: z.string().refine((v) => !Number.isNaN(Date.parse(v)), errorCode("import_not_date")),
   type: z.enum(["income", "expense", "transfer", "adjustment"]),
   amount: money,
   wallet: name,
@@ -98,29 +98,32 @@ const rowSchema = z.object({
   category: stored(255),
   category_icon: z.string().max(255),
   description: stored(255),
-  rate: number.refine((v) => Number(v) > 0, "must be above zero"),
+  rate: number.refine((v) => Number(v) > 0, errorCode("import_not_positive")),
   rate_currency: currency,
 });
 type Row = z.infer<typeof rowSchema> & { line: number };
 
-const fail = (line: number, problem: string): never => {
-  throw new HTTPException(400, { message: `Line ${line}: ${problem}` });
+const importCodes = new Set<string>(["import_not_number", "import_decimals", "import_number_too_large", "import_currency", "import_too_long", "import_empty", "import_not_date", "import_not_positive"] satisfies ErrorCode[]);
+const isImportCode = (code: string): code is ErrorCode => importCodes.has(code);
+
+const fail = (line: number, code: ErrorCode, column = ""): never => {
+  throw new AppError(400, code, { line, column, currencies: env.SUPPORTED_CURRENCIES.join(", ") });
 };
 
 function readRows(text: string): Row[] {
   const [header, ...lines] = parseCsv(text);
   const at = new Map(header?.map((column, i) => [column.trim().toLowerCase(), i]));
   if (!header || COLUMNS.some((column) => !at.has(column))) {
-    throw new HTTPException(400, { message: "This isn't a Moneyger export file." });
+    throw new AppError(400, "import_not_export");
   }
-  if (lines.length > 50_000) throw new HTTPException(400, { message: "The file has more than 50,000 rows." });
+  if (lines.length > 50_000) throw new AppError(400, "import_too_many_rows");
 
   return lines.map((values, i) => {
     const line = i + 2;
     const parsed = rowSchema.safeParse(Object.fromEntries(COLUMNS.map((c) => [c, values[at.get(c)!] ?? ""])));
     if (!parsed.success) {
       const issue = parsed.error.issues[0]!;
-      return fail(line, `${String(issue.path[0])} ${issue.message}`);
+      return fail(line, isImportCode(issue.message) ? issue.message : "import_invalid", String(issue.path[0]));
     }
     return { ...parsed.data, line };
   });
@@ -132,19 +135,19 @@ const cents = (value: string) => Math.round(Number(value) * 100);
 function check(parts: Row[]): string {
   const [first] = parts as [Row, ...Row[]];
   const { type, line } = first;
-  if (type !== "adjustment" && parts.some((p) => Number(p.amount) <= 0)) fail(line, "amount must be above zero");
+  if (type !== "adjustment" && parts.some((p) => Number(p.amount) <= 0)) fail(line, "import_not_positive", "amount");
   if (type === "transfer") {
-    if (!readText(first.to_wallet).trim() || !first.to_amount || !(Number(first.to_amount) > 0)) fail(line, "a transfer needs to_wallet and an amount above zero in to_amount");
-    if (!env.SUPPORTED_CURRENCIES.includes(first.to_currency)) fail(line, `to_currency is not one of ${env.SUPPORTED_CURRENCIES.join(", ")}`);
-    if (first.rate_currency !== first.to_currency) fail(line, "a transfer's rate_currency must be its to_currency");
+    if (!readText(first.to_wallet).trim() || !first.to_amount || !(Number(first.to_amount) > 0)) fail(line, "import_transfer_incomplete");
+    if (!env.SUPPORTED_CURRENCIES.includes(first.to_currency)) fail(line, "import_currency", "to_currency");
+    if (first.rate_currency !== first.to_currency) fail(line, "import_transfer_rate");
   } else if (type !== "adjustment" && parts.some((p) => !readText(p.category).trim())) {
-    fail(line, "category is empty");
+    fail(line, "import_empty", "category");
   }
   if (parts.length === 1) return first.amount;
 
-  if (type !== "income" && type !== "expense") fail(line, "this id is used twice");
-  if (parts.some((p) => p.type !== type || p.wallet !== first.wallet || p.currency !== first.currency || p.date !== first.date)) fail(line, "rows with the same id must be parts of one transaction");
-  if (new Set(parts.map((p) => readText(p.category).trim())).size !== parts.length) fail(line, "a split uses each category once");
+  if (type !== "income" && type !== "expense") fail(line, "import_id_twice");
+  if (parts.some((p) => p.type !== type || p.wallet !== first.wallet || p.currency !== first.currency || p.date !== first.date)) fail(line, "import_parts_differ");
+  if (new Set(parts.map((p) => readText(p.category).trim())).size !== parts.length) fail(line, "import_split_repeated");
   return (parts.reduce((sum, p) => sum + cents(p.amount), 0) / 100).toFixed(2);
 }
 
@@ -237,7 +240,7 @@ export async function importCsv(user: { id: string; currency?: string | null }, 
       added.rates.push({ transactionId: id, from: first.currency, to: first.rate_currency, rate: first.rate });
       if (first.type === "transfer") {
         const destination = await walletId(first.to_wallet, first.to_currency, first.to_wallet_closed);
-        if (destination === source) fail(first.line, "a transfer needs two different wallets");
+        if (destination === source) fail(first.line, "import_same_wallet");
         added.transfers.push({ userId: user.id, transactionId: id, fromWalletId: source, toWalletId: destination, amountSent: amount, amountReceived: first.to_amount, exchangeRate: first.rate });
       } else if (first.rate_currency !== main) {
         // This account counts in another currency, so carry the recorded rate on to it

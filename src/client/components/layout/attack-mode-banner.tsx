@@ -1,5 +1,6 @@
 
 import { useEffect, useState, useCallback } from "react"
+import { useTranslation } from "react-i18next"
 import { AlertTriangle, RefreshCw } from "lucide-react"
 import { Button } from "@/client/components/ui/button"
 import {
@@ -11,6 +12,7 @@ import {
 } from "@/client/components/ui/dialog"
 
 export function AttackModeBanner() {
+  const { t } = useTranslation("general")
   const [isUnderAttack, setIsUnderAttack] = useState(false)
   const [isChecking, setIsChecking] = useState(false)
 
@@ -20,7 +22,7 @@ export function AttackModeBanner() {
       const response = await fetch("/api/healthcheck")
       const data = await response.json()
       
-      if (response.status === 503 && data.message?.includes("not available")) {
+      if (data.code === "under_attack") {
         setIsUnderAttack(true)
       } else {
         setIsUnderAttack(false)
@@ -37,16 +39,10 @@ export function AttackModeBanner() {
   }, [checkAttackStatus])
 
   useEffect(() => {
-    const handleApiError = (event: Event) => {
-      const customEvent = event as CustomEvent
-      const error = customEvent.detail
-      if (error?.status === 503 && error?.message?.includes("not available")) {
-        setIsUnderAttack(true)
-      }
-    }
+    const handleApiError = () => setIsUnderAttack(true)
 
-    window.addEventListener("api-error", handleApiError)
-    return () => window.removeEventListener("api-error", handleApiError)
+    window.addEventListener("under-attack", handleApiError)
+    return () => window.removeEventListener("under-attack", handleApiError)
   }, [])
 
   useEffect(() => {
@@ -87,15 +83,14 @@ export function AttackModeBanner() {
               <AlertTriangle className="h-6 w-6 text-negative" />
             </div>
             <DialogTitle className="text-2xl font-bold text-negative">
-              App is not available now
+              {t("unavailable_title")}
             </DialogTitle>
           </div>
         </DialogHeader>
         <div className="pt-4">
           <DialogDescription asChild>
             <span className="text-base text-foreground mb-4 block">
-              Our application is currently experiencing high traffic and is temporarily unavailable. 
-              Please try again in a few minutes.
+              {t("unavailable_description")}
             </span>
           </DialogDescription>
           <div className="flex flex-col gap-2 mt-4">
@@ -109,17 +104,17 @@ export function AttackModeBanner() {
               {isChecking ? (
                 <>
                   <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                  Checking...
+                  {t("unavailable_checking")}
                 </>
               ) : (
                 <>
                   <RefreshCw className="mr-2 h-4 w-4" />
-                  Check Again
+                  {t("unavailable_check")}
                 </>
               )}
             </Button>
             <p className="text-sm text-muted-foreground text-center mt-2">
-              The service will automatically restore once the issue is resolved.
+              {t("unavailable_hint")}
             </p>
           </div>
         </div>

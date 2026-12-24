@@ -67,12 +67,7 @@ function VerifyEmailPage() {
             await queryClient.invalidateQueries({ queryKey: ["session"] })
             return
           }
-          let message = t("verification_failed")
-          try {
-            const data = await res.json()
-            message = data?.message || data?.error || message
-          } catch {}
-          setError(message)
+          setError(t("verification_failed"))
           setStatus("error")
           return
         } catch {

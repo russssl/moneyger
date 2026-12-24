@@ -11,6 +11,7 @@ import { recurring } from "@/server/db/recurring";
 import db from "@/server/db";
 import { lockLedger } from "../services/digest";
 import { DEFAULT_CATEGORIES } from "@/server/defaultCategories";
+import { AppError } from "@/server/lib/errors";
 
 const categoriesRouter = new Hono<AuthVariables>();
 
@@ -93,7 +94,7 @@ categoriesRouter.put("/:id", authenticated, zValidator("json", z.object({
     .returning();
 
   if (!updatedCategory) {
-    return c.json({ error: "Category not found" }, 404);
+    throw new AppError(404, "category_not_found");
   }
 
   return c.json(updatedCategory);
@@ -114,14 +115,14 @@ categoriesRouter.delete("/:id", authenticated, async (c) => {
     const inSplit = await tx.query.transactionSplits.findFirst({ where: eq(transactionSplits.categoryId, id) });
 
     if (categoryInUse || inSplit) {
-      return c.json({ message: "This category has transactions, so it can't be deleted." }, 400);
+      throw new AppError(400, "category_used");
     }
 
     const repeating = await tx.query.recurring.findFirst({
       where: and(eq(recurring.categoryId, id), eq(recurring.userId, user.id)),
     });
     if (repeating) {
-      return c.json({ message: "A recurring item uses this category. Remove it first." }, 400);
+      throw new AppError(400, "category_recurring");
     }
 
     const [deletedCategory] = await tx.delete(categories)
@@ -129,7 +130,7 @@ categoriesRouter.delete("/:id", authenticated, async (c) => {
       .returning();
 
     if (!deletedCategory) {
-      return c.json({ error: "Category not found" }, 404);
+      throw new AppError(404, "category_not_found");
     }
 
     return c.json(deletedCategory);

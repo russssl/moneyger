@@ -1,10 +1,10 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
 import type db from "@/server/db";
 import { categories } from "@/server/db/category";
 import { transactions } from "@/server/db/transaction";
 import { transactionRates } from "@/server/db/transactionRate";
 import { transactionSplits } from "@/server/db/transactionSplit";
+import { AppError } from "@/server/lib/errors";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type Split = { categoryId: string; amount: number };
@@ -19,17 +19,17 @@ export const partAmount = sql<string>`round(coalesce(${transactionSplits.amount}
 export async function saveSplits(tx: Tx, userId: string, transaction: { id: string; type: string | null; amount: string }, splits: Split[]) {
   if (splits.length) {
     const ids = splits.map((s) => s.categoryId);
-    if (transaction.type === "transfer") throw new HTTPException(400, { message: "Transfers can't be split" });
-    if (splits.length < 2) throw new HTTPException(400, { message: "A split needs at least two categories" });
-    if (new Set(ids).size !== ids.length) throw new HTTPException(400, { message: "Use each category once" });
+    if (transaction.type === "transfer") throw new AppError(400, "transfer_no_split");
+    if (splits.length < 2) throw new AppError(400, "split_too_few");
+    if (new Set(ids).size !== ids.length) throw new AppError(400, "split_repeated");
     const cents = (value: number) => Math.round(value * 100);
     if (splits.reduce((sum, s) => sum + cents(s.amount), 0) !== cents(Number(transaction.amount))) {
-      throw new HTTPException(400, { message: "The parts must add up to the full amount" });
+      throw new AppError(400, "split_sum");
     }
     const owned = await tx.select({ type: categories.type }).from(categories)
       .where(and(inArray(categories.id, ids), eq(categories.createdBy, userId)));
     if (owned.length !== ids.length || owned.some((c) => c.type !== transaction.type)) {
-      throw new HTTPException(400, { message: "Invalid category" });
+      throw new AppError(400, "category_invalid");
     }
   }
   await tx.delete(transactionSplits).where(eq(transactionSplits.transactionId, transaction.id));

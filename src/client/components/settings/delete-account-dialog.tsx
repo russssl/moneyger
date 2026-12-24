@@ -47,12 +47,12 @@ export default function DeleteAccountDialog() {
       const { error } = await deleteUser(hasPassword ? { password } : {})
       if (error) throw new Error(error.code === "SESSION_EXPIRED" ? t("delete_account_sign_in_again") : error.message)
       queryClient.clear()
-      toast.success(t("delete_account_success") || "Account deleted successfully")
+      toast.success(t("delete_account_success"))
       setOpen(false)
       setConfirmationText("")
       void navigate({ to: "/login" })
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("unknown_error") || "Failed to delete account")
+      toast.error(error instanceof Error ? error.message : t("unknown_error"))
     } finally {
       setPending(false)
     }

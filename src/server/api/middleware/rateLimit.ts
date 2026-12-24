@@ -1,10 +1,10 @@
 import { type Context, type MiddlewareHandler } from "hono";
 import { type AuthVariables } from "../authenticate";
 import { redis } from "@/server/api/cache/cache";
-import { HTTPException } from "hono/http-exception";
 import { createHash } from "crypto";
 import { recordRateLimitViolation } from "./attackDetection";
 import { clientIp } from "../clientIp";
+import { AppError } from "@/server/lib/errors";
 
 export interface RateLimitConfig {
   windowMs: number;
@@ -193,9 +193,7 @@ export function rateLimit(config: RateLimitConfig): MiddlewareHandler<AuthVariab
         await next();
         return;
       }
-      throw new HTTPException(503, {
-        message: "Rate limiting service is temporarily unavailable. Please try again later.",
-      });
+      throw new AppError(503, "rate_limit_unavailable");
     }
 
     c.header("X-RateLimit-Limit", result.limit.toString());
@@ -207,9 +205,7 @@ export function rateLimit(config: RateLimitConfig): MiddlewareHandler<AuthVariab
       void recordRateLimitViolation(identifier);
       config.onLimitReached?.(identifier, path);
       console.warn(`Rate limit exceeded: ${identifier} on ${method} ${path}`);
-      throw new HTTPException(429, {
-        message: `Rate limit exceeded. Please try again in ${result.retryAfter} seconds.`,
-      });
+      throw new AppError(429, "rate_limited", { seconds: result.retryAfter });
     }
 
     await next();

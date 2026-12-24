@@ -1,7 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { DateTime } from "luxon";
 import { z } from "zod";
 import db from "@/server/db";
@@ -12,10 +11,11 @@ import { authenticated, type AuthVariables, getUserData } from "../authenticate"
 import { getTimeZone, lockLedger } from "../services/digest";
 import { confirmedAmounts, FLEXIBLE_DAYS, handleOccurrence, occurrenceDate, postDue, today } from "../services/recurring";
 import { varyingAmount } from "../services/varying";
+import { AppError, errorCode } from "@/server/lib/errors";
 
 const recurringRouter = new Hono<AuthVariables>();
 
-const amount = z.number().positive("Amount must be positive").finite().multipleOf(0.01, "Use at most two decimals").max(1_000_000_000);
+const amount = z.number().positive(errorCode("amount_positive")).finite().multipleOf(0.01, errorCode("amount_decimals")).max(1_000_000_000);
 const day = z.string().date();
 
 const ahead = (date: string) => DateTime.fromISO(date).plus({ days: FLEXIBLE_DAYS }).toISODate()!;
@@ -75,23 +75,23 @@ async function check(userId: string, input: Fields, date: string) {
   const earliest = DateTime.fromISO(now).minus({ years: 1 }).toISODate()!;
   const latest = DateTime.fromISO(now).plus({ years: 10 }).toISODate()!;
   if (date < earliest || date > latest) {
-    throw new HTTPException(400, { message: "Choose a date within the last year." });
+    throw new AppError(400, "date_out_of_range");
   }
 
   const isTransfer = input.type === "transfer";
   if (isTransfer && (!input.toWalletId || input.toWalletId === input.walletId)) {
-    throw new HTTPException(400, { message: "Choose a different destination wallet." });
+    throw new AppError(400, "same_wallet");
   }
   const walletIds = isTransfer ? [input.walletId, input.toWalletId!] : [input.walletId];
   const found = await db.select({ id: wallets.id }).from(wallets)
     .where(and(eq(wallets.userId, userId), inArray(wallets.id, walletIds), isNull(wallets.archivedAt)));
-  if (found.length !== walletIds.length) throw new HTTPException(404, { message: "We couldn't find that wallet." });
+  if (found.length !== walletIds.length) throw new AppError(404, "wallet_not_found");
 
   if (!isTransfer) {
     const category = input.categoryId
       ? await db.query.categories.findFirst({ where: and(eq(categories.id, input.categoryId), eq(categories.createdBy, userId)) })
       : undefined;
-    if (category?.type !== input.type) throw new HTTPException(400, { message: "Choose a category." });
+    if (category?.type !== input.type) throw new AppError(400, "category_required");
   }
 }
 
@@ -154,7 +154,7 @@ recurringRouter.put("/:id", authenticated, zValidator("json", fields.extend({ ne
       .returning();
     return row;
   });
-  if (!updated) throw new HTTPException(404, { message: "We couldn't find that item." });
+  if (!updated) throw new AppError(404, "item_not_found");
 
   await postDue(user.id);
   return c.json(updated);
@@ -165,13 +165,13 @@ recurringRouter.post("/:id/confirm", authenticated, zValidator("json", z.object(
   const { date, amount: changed } = c.req.valid("json");
   const timezone = await getTimeZone(user.id);
   const [existing] = await db.select().from(recurring).where(and(eq(recurring.id, c.req.param("id")), eq(recurring.userId, user.id)));
-  if (!existing) throw new HTTPException(404, { message: "We couldn't find that item." });
+  if (!existing) throw new AppError(404, "item_not_found");
   const now = today(timezone);
-  if (date > (waitsAround(existing) ? ahead(now) : now)) throw new HTTPException(400, { message: "This one isn't due yet." });
+  if (date > (waitsAround(existing) ? ahead(now) : now)) throw new AppError(400, "recurring_not_due");
 
   const owner = { id: user.id, currency: user.currency ?? null, timezone };
   const rule = await handleOccurrence(owner, c.req.param("id"), date, { amount: changed === undefined ? undefined : String(changed) });
-  if (!rule) throw new HTTPException(409, { message: "That entry was already handled." });
+  if (!rule) throw new AppError(409, "recurring_handled");
   return c.json(rule);
 });
 
@@ -181,7 +181,7 @@ recurringRouter.post("/:id/amount", authenticated, zValidator("json", z.object({
     .set({ amount: String(c.req.valid("json").amount) })
     .where(and(eq(recurring.id, c.req.param("id")), eq(recurring.userId, user.id)))
     .returning({ id: recurring.id });
-  if (!row) throw new HTTPException(404, { message: "We couldn't find that item." });
+  if (!row) throw new AppError(404, "item_not_found");
   return c.json(row);
 });
 
@@ -189,7 +189,7 @@ recurringRouter.post("/:id/skip", authenticated, zValidator("json", z.object({ d
   const { user } = await getUserData(c);
   const owner = { id: user.id, currency: user.currency ?? null, timezone: await getTimeZone(user.id) };
   const rule = await handleOccurrence(owner, c.req.param("id"), c.req.valid("json").date, { skip: true });
-  if (!rule) throw new HTTPException(409, { message: "That entry was already handled." });
+  if (!rule) throw new AppError(409, "recurring_handled");
   return c.json(rule);
 });
 
@@ -198,8 +198,8 @@ recurringRouter.delete("/:id", authenticated, async (c) => {
   const deleted = await db.delete(recurring)
     .where(and(eq(recurring.id, c.req.param("id")), eq(recurring.userId, user.id)))
     .returning({ id: recurring.id });
-  if (!deleted.length) throw new HTTPException(404, { message: "We couldn't find that item." });
-  return c.json({ message: "Deleted" });
+  if (!deleted.length) throw new AppError(404, "item_not_found");
+  return c.json({ success: true });
 });
 
 export default recurringRouter;

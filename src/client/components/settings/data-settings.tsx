@@ -8,6 +8,7 @@ import { Input } from "@/client/components/ui/input"
 import { Label } from "@/client/components/ui/label"
 import { decrypt, encrypt, isEncrypted } from "@/client/lib/backup-crypto"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/client/components/ui/card"
+import { errorText } from "@/client/lib/errors"
 
 type Result = { added: number; skipped: number; wallets: number; categories: number }
 
@@ -32,8 +33,8 @@ export default function DataSettings() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ csv }),
       })
-      const body = (await response.json()) as Result & { message?: string }
-      if (!response.ok) throw new Error(body.message ?? t("import_failed"))
+      const body = (await response.json()) as Result
+      if (!response.ok) throw new Error(errorText(body))
       setOutcome({ result: body })
       await queryClient.invalidateQueries()
     } catch (error) {

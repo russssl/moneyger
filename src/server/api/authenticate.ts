@@ -1,5 +1,6 @@
 import { auth } from "@/server/lib/auth";
 import { type MiddlewareHandler, type Env, type Context } from "hono";
+import { AppError } from "@/server/lib/errors";
 
 export type AuthVariables = {
   Variables: {
@@ -44,7 +45,7 @@ async function loadSession(c: Context<AuthVariables>) {
 /** Requires a session. Reuses one `identify` already loaded for this request. */
 export const authenticated: MiddlewareHandler<AuthVariables> = async (c, next) => {
   if (!(await loadSession(c))) {
-    return c.json({ error: "Unauthorized" }, 401)
+    throw new AppError(401, "unauthorized")
   }
   return next()
 }

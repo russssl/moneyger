@@ -1,12 +1,12 @@
 import { zValidator } from "@hono/zod-validator";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import db from "@/server/db";
 import { wallets } from "@/server/db/wallet";
 import { wishlist } from "@/server/db/wishlist";
 import { authenticated, type AuthVariables, getUserData } from "../authenticate";
+import { AppError, errorCode } from "@/server/lib/errors";
 
 const wishlistRouter = new Hono<AuthVariables>();
 
@@ -21,19 +21,19 @@ const isWebLink = (value: string) => {
 
 const fields = z.object({
   name: z.string().trim().min(1).max(100),
-  price: z.number().positive("Price must be positive").finite().multipleOf(0.01, "Use at most two decimals").max(1_000_000_000),
+  price: z.number().positive(errorCode("amount_positive")).finite().multipleOf(0.01, errorCode("amount_decimals")).max(1_000_000_000),
   currency: z.string().regex(/^[A-Z]{3}$/),
   walletId: z.string().nullable(),
   // Only web links, since it's shown as one
   priority: z.number().int().min(0).max(2),
   targetDate: z.string().date().nullable(),
-  url: z.string().trim().max(500).refine((v) => v === "" || isWebLink(v), "Use a full link starting with http").nullable(),
+  url: z.string().trim().max(500).refine((v) => v === "" || isWebLink(v), errorCode("link_invalid")).nullable(),
 });
 
 async function checkWallet(userId: string, walletId: string | null) {
   if (!walletId) return;
   const own = await db.query.wallets.findFirst({ where: and(eq(wallets.id, walletId), eq(wallets.userId, userId)) });
-  if (!own) throw new HTTPException(400, { message: "We couldn't find that wallet." });
+  if (!own) throw new AppError(400, "wallet_not_found");
 }
 
 wishlistRouter.get("/", authenticated, async (c) => {
@@ -71,7 +71,7 @@ wishlistRouter.post("/order", authenticated, zValidator("json", z.object({ ids: 
   return c.json({ ok: true });
 });
 
-wishlistRouter.post("/:id", authenticated, zValidator("json", fields.partial().extend({ bought: z.boolean().optional() }).refine((v) => Object.keys(v).length > 0, "Nothing to change")), async (c) => {
+wishlistRouter.post("/:id", authenticated, zValidator("json", fields.partial().extend({ bought: z.boolean().optional() }).refine((v) => Object.keys(v).length > 0, errorCode("nothing_to_change"))), async (c) => {
   const { user } = await getUserData(c);
   const { bought, price, ...input } = c.req.valid("json");
   if (input.walletId !== undefined) await checkWallet(user.id, input.walletId);
@@ -84,7 +84,7 @@ wishlistRouter.post("/:id", authenticated, zValidator("json", fields.partial().e
     })
     .where(and(eq(wishlist.id, c.req.param("id")), eq(wishlist.userId, user.id)))
     .returning();
-  if (!item) throw new HTTPException(404, { message: "We couldn't find that item." });
+  if (!item) throw new AppError(404, "item_not_found");
   return c.json(item);
 });
 

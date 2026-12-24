@@ -1,6 +1,5 @@
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { HTTPException } from "hono/http-exception";
 import { DateTime } from "luxon";
 import db from "@/server/db";
 import { recurring, type Recurring } from "@/server/db/recurring";
@@ -10,6 +9,7 @@ import { user as users } from "@/server/db/user";
 import { createTransaction } from "./createTransaction";
 import { lockLedger } from "./digest";
 import { type Confirmed } from "./varying";
+import { AppError } from "@/server/lib/errors";
 
 const MAX_CATCH_UP = 500;
 export const FLEXIBLE_DAYS = 3;
@@ -56,11 +56,11 @@ async function advance(tx: Tx, rule: Recurring) {
   return { ...rule, ...next };
 }
 
-export async function claimOccurrence(tx: Tx, userId: string, claim: { id: string; date: string }, type: Recurring["type"]) {
+export async function claimOccurrence(tx: Tx, userId: string, claim: { id: string; date: string }, type: string | null) {
   const [rule] = await tx.select().from(recurring).where(and(eq(recurring.id, claim.id), eq(recurring.userId, userId)));
-  if (!rule) throw new HTTPException(404, { message: "We couldn't find that recurring item." });
-  if (rule.type !== type) throw new HTTPException(400, { message: "That recurring item is of another type." });
-  if (rule.nextDate !== claim.date) throw new HTTPException(409, { message: "That recurring payment was already handled." });
+  if (!rule) throw new AppError(404, "recurring_not_found");
+  if (rule.type !== type) throw new AppError(400, "recurring_wrong_type");
+  if (rule.nextDate !== claim.date) throw new AppError(409, "recurring_handled");
   await advance(tx, rule);
 }
 

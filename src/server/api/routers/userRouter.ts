@@ -14,6 +14,7 @@ import { isPasswordCompromised } from "better-auth/plugins";
 import { APIError } from "better-auth/api";
 import { auth } from "@/server/lib/auth";
 import { passwordProblem } from "@/server/lib/passwordRules";
+import { AppError, errorCode } from "@/server/lib/errors";
 
 const userRouter = new Hono<AuthVariables>();
 
@@ -36,25 +37,25 @@ userRouter.post("/setPassword", authenticated, createRateLimiter("sensitive"), z
   confirmPassword: z.string(),
 })), async (c) => {
   const { password, confirmPassword } = c.req.valid("json");
-  if (password !== confirmPassword) return c.json({ error: "Passwords do not match" }, 400);
+  if (password !== confirmPassword) throw new AppError(400, "passwords_differ");
   const problem = passwordProblem(password);
-  if (problem) return c.json({ error: problem }, 400);
+  if (problem) throw new AppError(400, problem);
   // The plugin only watches Better Auth's own HTTP routes
-  if (await isPasswordCompromised(password)) return c.json({ error: "This password has appeared in a data breach. Choose another one." }, 400);
+  if (await isPasswordCompromised(password)) throw new AppError(400, "password_compromised");
 
   try {
     await auth.api.setPassword({ body: { newPassword: password }, headers: c.req.raw.headers });
   } catch (error) {
-    if (error instanceof APIError) return c.json({ error: error.message }, 400);
+    if (error instanceof APIError) throw new AppError(400, "password_not_set");
     throw error;
   }
-  return c.json({ message: "Password set successfully" });
+  return c.json({ success: true });
 });
 
 userRouter.post("/", authenticated, zValidator("json", z.object({
   // Can't be cleared: every total is kept in the main currency
-  currency: z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), { message: `Currency must be one of: ${env.SUPPORTED_CURRENCIES.join(", ")}` }).optional(),
-  timezone: z.string().refine(isTimeZone, "Unknown time zone").optional(),
+  currency: z.string().refine((v) => env.SUPPORTED_CURRENCIES.includes(v), errorCode("currency_unsupported")).optional(),
+  timezone: z.string().refine(isTimeZone, errorCode("timezone_unknown")).optional(),
   payday: z.number().int().min(1).max(31).nullable().optional(),
 })), async (c) => {
   const { user } = await getUserData(c);
@@ -66,7 +67,7 @@ userRouter.post("/", authenticated, zValidator("json", z.object({
   });
 
   if (!userData) {
-    return c.json({ error: "User not found" }, 400);
+    throw new AppError(400, "user_not_found");
   }
 
   const updateData: Record<string, unknown> = {};
@@ -86,7 +87,7 @@ userRouter.post("/", authenticated, zValidator("json", z.object({
     });
   }
 
-  return c.json({ message: "User updated successfully" });
+  return c.json({ success: true });
 });
 
 userRouter.get("/accounts", authenticated, zValidator("query", z.object({
@@ -121,7 +122,7 @@ userRouter.delete("/accounts", authenticated, zValidator("query", z.object({
   });
 
   if (!accountToRemove) {
-    return c.json({ error: "Account not found" }, 400);
+    throw new AppError(400, "account_not_found");
   }
 
   const remainingAccounts = await db.query.account.findMany({
@@ -129,12 +130,12 @@ userRouter.delete("/accounts", authenticated, zValidator("query", z.object({
   });
   const remainingAfter = remainingAccounts.filter((a) => a.id !== accountToRemove.id);
   if (remainingAfter.length === 0) {
-    return c.json({ error: "Cannot remove last login method. Set a password first." }, 400);
+    throw new AppError(400, "account_last_login");
   }
 
   await db.delete(account).where(eq(account.id, accountToRemove.id)).execute();
 
-  return c.json({ message: "Account deleted successfully" });
+  return c.json({ success: true });
 });
 
 export default userRouter;

@@ -22,6 +22,7 @@ import dataRouter from "./api/routers/dataRouter"
 import forecastRouter from "@/server/api/routers/forecastRouter"
 import { postDueEveryHour } from "@/server/api/services/recurring"
 import { HTTPException } from "hono/http-exception"
+import { AppError, errorCode } from "@/server/lib/errors"
 import { rateLimit, createRateLimiter, RATE_LIMITS } from "@/server/api/middleware/rateLimit"
 import { isUnderAttack } from "@/server/api/middleware/attackDetection"
 import { env } from "@/env"
@@ -74,15 +75,9 @@ app.use("*", async (c, next) => {
   if (underAttack) {
     const path = new URL(c.req.url).pathname
     if (path === "/api/healthcheck") {
-      return c.json({
-        status: "unavailable",
-        message: "App is not available now due to active attack. Please try again later.",
-      }, 503)
+      return c.json({ status: "unavailable", code: errorCode("under_attack") }, 503)
     }
-    return c.json({
-      message: "App is not available now due to active attack. Please try again later.",
-      error: "SERVICE_UNAVAILABLE",
-    }, 503)
+    return c.json({ code: errorCode("under_attack") }, 503)
   }
   await next()
 })
@@ -145,7 +140,7 @@ app.use("/api/auth/*", async (c, next) => {
       if (age < REVOKE_MIN_AGE_MS) {
         const waitSec = Math.ceil((REVOKE_MIN_AGE_MS - age) / 1000)
         return c.json(
-          { message: `For security, please wait ${Math.ceil(waitSec / 60)} minute(s) after sign-in before revoking sessions.`, code: "REVOKE_COOLDOWN" },
+          { code: errorCode("revoke_cooldown"), params: { minutes: Math.ceil(waitSec / 60) } },
           403
         )
       }
@@ -174,8 +169,8 @@ app.on(["GET", "POST", "PUT", "DELETE"], "/api/auth/*", rateLimit({
 
 // Request bodies: small JSON everywhere, except the data import (its CSV is capped at 10 MB of text)
 const IMPORT_PATH = "/api/data/import"
-const importLimit = bodyLimit({ maxSize: 12 * 1024 * 1024, onError: (c) => c.json({ message: "The file is too large." }, 413) })
-const apiLimit = bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ message: "The request is too large." }, 413) })
+const importLimit = bodyLimit({ maxSize: 12 * 1024 * 1024, onError: (c) => c.json({ code: errorCode("file_too_large") }, 413) })
+const apiLimit = bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ code: errorCode("request_too_large") }, 413) })
 
 // Rate limits per signed-in user (per IP when signed out), after the session is known
 const API_ROUTES = ["stats", "user", "wallets", "transactions", "savings", "categories", "digests", "recurring", "budgets", "forecast", "data", "wishlist", "version"]
@@ -236,14 +231,13 @@ app.get("*", async (c) => {
 })
 
 app.onError((err, c) => {
-  console.error(err)
-  if (err instanceof HTTPException) {
-    return c.json({ message: err.message || "Something went wrong. Please try again." }, err.status)
-  }
-  return c.json({ message: "Something went wrong. Please try again." }, 500)
+  if (!(err instanceof AppError) || err.status >= 500) console.error(err)
+  if (err instanceof AppError) return c.json({ code: err.code, params: err.params }, err.status)
+  if (err instanceof HTTPException) return c.json({ code: errorCode("generic") }, err.status)
+  return c.json({ code: errorCode("generic") }, 500)
 })
 
-app.notFound((c) => c.json({ message: "The requested resource could not be found." }, 404))
+app.notFound((c) => c.json({ code: errorCode("not_found") }, 404))
 
 const port = Number(env.PORT)
 
